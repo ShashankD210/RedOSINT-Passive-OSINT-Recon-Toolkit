@@ -1,0 +1,3 @@
+example.com
+m.testexample.com
+www.example.com

@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>OSINT Recon Dossier</title>
+<style>
+  :root {
+    --bg: #10151C;
+    --panel: #161D27;
+    --panel-raised: #1B232F;
+    --text: #E7E2D3;
+    --muted: #8B93A0;
+    --accent: #4FA3A0;
+    --amber: #D9A441;
+    --line: #2A323F;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  .mono {
+    font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  }
+  h1, h2, h3 {
+    font-family: "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+    font-weight: 600;
+    margin: 0;
+  }
+  #app { display: flex; height: 100vh; min-height: 560px; }
+
+  /* ---------- Empty state ---------- */
+  #empty-state {
+    flex: 1; display: flex; align-items: center; justify-content: center;
+    flex-direction: column; gap: 18px; padding: 40px;
+  }
+  #empty-state.hidden { display: none; }
+  .drop-zone {
+    width: min(520px, 90vw);
+    border: 1px dashed var(--line);
+    border-radius: 4px;
+    padding: 48px 32px;
+    text-align: center;
+    background: var(--panel);
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+  .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: var(--panel-raised);
+  }
+  .drop-zone h1 { font-size: 26px; color: var(--text); margin-bottom: 10px; }
+  .drop-zone p { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 0 0 20px; }
+  .drop-zone .stamp {
+    color: var(--accent); font-size: 12px; letter-spacing: 0.04em;
+    margin-bottom: 14px; font-family: ui-monospace, monospace;
+  }
+  #file-input { display: none; }
+  .pick-btn {
+    background: transparent;
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    padding: 10px 22px;
+    border-radius: 3px;
+    font-size: 14px;
+    cursor: pointer;
+    font-family: inherit;
+  }
+  .pick-btn:hover { background: rgba(79, 163, 160, 0.12); }
+  .sample-note { font-size: 12px; color: var(--muted); margin-top: 10px; }
+  .sample-note button {
+    background: none; border: none; color: var(--accent);
+    text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0;
+    font-family: inherit;
+  }
+
+  /* ---------- Loaded dossier layout ---------- */
+  #dossier { display: none; flex: 1; min-height: 0; }
+  #dossier.active { display: flex; }
+
+  #rail {
+    width: 210px; flex-shrink: 0;
+    background: var(--panel);
+    border-right: 1px solid var(--line);
+    padding: 24px 0;
+    overflow-y: auto;
+  }
+  .rail-item {
+    display: flex; align-items: center; gap: 10px;
+    padding: 10px 22px;
+    color: var(--muted);
+    font-size: 14px;
+    cursor: pointer;
+    border-left: 2px solid transparent;
+  }
+  .rail-item:hover { color: var(--text); }
+  .rail-item.active {
+    color: var(--text);
+    border-left-color: var(--accent);
+    background: var(--panel-raised);
+  }
+  .rail-tick { color: var(--accent); font-family: ui-monospace, monospace; font-size: 13px; width: 14px; }
+  .rail-count {
+    margin-left: auto; font-size: 11px; color: var(--muted);
+    font-family: ui-monospace, monospace;
+  }
+
+  #main { flex: 1; min-width: 0; overflow-y: auto; padding: 36px 44px 60px; }
+
+  .case-header { border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 28px; }
+  .case-header .stamp { font-size: 12px; color: var(--accent); font-family: ui-monospace, monospace; letter-spacing: 0.04em; margin-bottom: 8px; }
+  .case-header h1 { font-size: 32px; }
+  .case-header .meta { color: var(--muted); font-size: 13px; margin-top: 6px; }
+  .new-file-btn {
+    float: right; background: none; border: 1px solid var(--line); color: var(--muted);
+    padding: 6px 14px; border-radius: 3px; font-size: 12px; cursor: pointer; font-family: inherit;
+  }
+  .new-file-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .section { display: none; }
+  .section.active { display: block; }
+  .section h2 { font-size: 20px; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+
+  .kv-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+  .kv-table tr { border-bottom: 1px solid var(--line); }
+  .kv-table td { padding: 10px 0; vertical-align: top; font-size: 13.5px; }
+  .kv-table td:first-child { color: var(--muted); width: 180px; padding-right: 20px; }
+  .kv-table td:last-child { color: var(--text); }
+
+  .record-group { margin-bottom: 22px; }
+  .record-group h3 { font-size: 13px; text-transform: none; color: var(--accent); margin-bottom: 8px; font-family: ui-monospace, monospace; }
+  .record-list { list-style: none; margin: 0; padding: 0; }
+  .record-list li {
+    font-size: 13.5px; padding: 6px 0; border-bottom: 1px solid var(--line);
+    display: flex; justify-content: space-between; gap: 12px;
+  }
+  .record-empty { color: var(--muted); font-size: 13px; font-style: italic; padding: 6px 0; }
+
+  .sub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+  .sub-item {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 3px;
+    padding: 9px 12px; font-size: 13px; word-break: break-all;
+  }
+
+  .flag-banner {
+    background: rgba(217, 164, 65, 0.1);
+    border: 1px solid rgba(217, 164, 65, 0.35);
+    color: var(--amber);
+    padding: 12px 16px; border-radius: 3px; font-size: 13px;
+    margin-bottom: 20px; line-height: 1.5;
+  }
+
+  .pattern-list, .dork-list { list-style: none; margin: 0 0 24px; padding: 0; }
+  .pattern-list li, .dork-list li {
+    padding: 8px 12px; margin-bottom: 6px;
+    background: var(--panel); border: 1px solid var(--line); border-radius: 3px;
+    font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  }
+  .copy-btn {
+    background: none; border: none; color: var(--muted); cursor: pointer;
+    font-size: 11px; font-family: inherit; flex-shrink: 0;
+  }
+  .copy-btn:hover { color: var(--accent); }
+
+  .dork-cat { font-size: 13px; color: var(--accent); margin: 22px 0 10px; font-family: ui-monospace, monospace; }
+  .dork-cat:first-child { margin-top: 0; }
+
+  .notes-list { padding-left: 18px; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
+
+  ::-webkit-scrollbar { width: 8px; }
+  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <div id="empty-state">
+    <div class="drop-zone" id="drop-zone">
+      <div class="stamp">CASE FILE — AWAITING INTAKE</div>
+      <h1>Load a recon report</h1>
+      <p>Drop the <span class="mono">*_recon.json</span> file produced by<br>the OSINT recon script, or browse for it.</p>
+      <button class="pick-btn" id="pick-btn">Choose file</button>
+      <input type="file" id="file-input" accept="application/json">
+      <div class="sample-note">No file handy? <button id="load-sample">Open a sample dossier</button></div>
+    </div>
+  </div>
+
+  <div id="dossier">
+    <nav id="rail"></nav>
+    <main id="main"></main>
+  </div>
+
+</div>
+
+<script>
+(function () {
+  const SECTIONS = [
+    { id: "whois", label: "WHOIS" },
+    { id: "dns", label: "DNS Records" },
+    { id: "subdomains", label: "Subdomains" },
+    { id: "wayback", label: "Wayback URLs" },
+    { id: "typosquats", label: "Typosquats" },
+    { id: "fingerprint", label: "Tech Fingerprint" },
+    { id: "exposure", label: "Exposure Lookups" },
+    { id: "github", label: "GitHub Hits" },
+    { id: "emails", label: "Email Patterns" },
+    { id: "dorks", label: "Search Dorks" },
+    { id: "notes", label: "Notes" },
+  ];
+
+  let data = null;
+  let activeSection = "whois";
+
+  const emptyState = document.getElementById("empty-state");
+  const dossier = document.getElementById("dossier");
+  const rail = document.getElementById("rail");
+  const main = document.getElementById("main");
+  const dropZone = document.getElementById("drop-zone");
+  const fileInput = document.getElementById("file-input");
+
+  document.getElementById("pick-btn").addEventListener("click", () => fileInput.click());
+  fileInput.addEventListener("change", (e) => {
+    if (e.target.files[0]) readFile(e.target.files[0]);
+  });
+
+  ["dragenter", "dragover"].forEach(evt =>
+    dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.add("drag-over"); })
+  );
+  ["dragleave", "drop"].forEach(evt =>
+    dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.remove("drag-over"); })
+  );
+  dropZone.addEventListener("drop", (e) => {
+    const file = e.dataTransfer.files[0];
+    if (file) readFile(file);
+  });
+
+  document.getElementById("load-sample").addEventListener("click", () => {
+    loadDossier(SAMPLE_DATA);
+  });
+
+  function readFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(reader.result);
+        loadDossier(parsed);
+      } catch (err) {
+        alert("Could not parse this file as JSON recon output.\n" + err.message);
+      }
+    };
+    reader.readAsText(file);
+  }
+
+  function loadDossier(parsed) {
+    data = parsed;
+    emptyState.classList.add("hidden");
+    dossier.classList.add("active");
+    renderRail();
+    renderMain();
+  }
+
+  function resetToEmpty() {
+    data = null;
+    dossier.classList.remove("active");
+    emptyState.classList.remove("hidden");
+    fileInput.value = "";
+  }
+
+  function renderRail() {
+    rail.innerHTML = "";
+    SECTIONS.forEach(sec => {
+      const el = document.createElement("div");
+      el.className = "rail-item" + (sec.id === activeSection ? " active" : "");
+      const count = countFor(sec.id);
+      el.innerHTML = `<span class="rail-tick">·</span><span>${sec.label}</span>` +
+        (count !== null ? `<span class="rail-count">${count}</span>` : "");
+      el.addEventListener("click", () => {
+        activeSection = sec.id;
+        renderRail();
+        renderMain();
+      });
+      rail.appendChild(el);
+    });
+  }
+
+  function countFor(id) {
+    if (!data) return null;
+    if (id === "subdomains") return (data.subdomains || []).length;
+    if (id === "wayback") return (data.wayback_urls || []).length;
+    if (id === "typosquats") return (data.typosquat_domains || []).filter(t => t.resolves).length;
+    if (id === "fingerprint") return Object.keys(data.tech_fingerprint || {}).length;
+    if (id === "exposure") return Object.keys(data.exposure_lookups || {}).length;
+    if (id === "github") return (data.github_code_hits || []).filter(h => h.repo).length;
+    if (id === "emails") return (data.sample_emails || []).length || (data.email_patterns || []).length;
+    if (id === "dorks") {
+      const d = data.search_dorks || {};
+      return Object.values(d).reduce((a, arr) => a + arr.length, 0);
+    }
+    return null;
+  }
+
+  function esc(str) {
+    const d = document.createElement("div");
+    d.textContent = str == null ? "" : String(str);
+    return d.innerHTML;
+  }
+
+  function renderMain() {
+    const header = `
+      <div class="case-header">
+        <button class="new-file-btn" id="new-file-btn">Load different file</button>
+        <div class="stamp">TARGET DOSSIER</div>
+        <h1>${esc(data.target_domain || "Unknown target")}</h1>
+        <div class="meta">${data.company_name ? esc(data.company_name) + " &middot; " : ""}generated ${esc(data.timestamp || "")}</div>
+      </div>
+    `;
+
+    let body = "";
+    if (activeSection === "whois") body = renderWhois();
+    if (activeSection === "dns") body = renderDns();
+    if (activeSection === "subdomains") body = renderSubdomains();
+    if (activeSection === "wayback") body = renderWayback();
+    if (activeSection === "typosquats") body = renderTyposquats();
+    if (activeSection === "fingerprint") body = renderFingerprint();
+    if (activeSection === "exposure") body = renderExposure();
+    if (activeSection === "github") body = renderGithub();
+    if (activeSection === "emails") body = renderEmails();
+    if (activeSection === "dorks") body = renderDorks();
+    if (activeSection === "notes") body = renderNotes();
+
+    main.innerHTML = header + body;
+    document.getElementById("new-file-btn").addEventListener("click", resetToEmpty);
+
+    main.querySelectorAll(".copy-btn").forEach(btn => {
+      btn.addEventListener("click", () => {
+        navigator.clipboard.writeText(btn.dataset.value || "");
+        btn.textContent = "copied";
+        setTimeout(() => (btn.textContent = "copy"), 1200);
+      });
+    });
+  }
+
+  function renderWhois() {
+    const w = data.whois || {};
+    const keys = Object.keys(w);
+    if (!keys.length || w.error) {
+      return `<section class="section active"><h2>WHOIS</h2><p class="record-empty">${w.error ? esc(w.error) : "No WHOIS data in this report."}</p></section>`;
+    }
+    const rows = keys.map(k => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(w[k]) ? w[k].join(", ") : w[k])}</td></tr>`).join("");
+    return `<section class="section active"><h2>WHOIS</h2><table class="kv-table">${rows}</table></section>`;
+  }
+
+  function renderDns() {
+    const dns = data.dns_records || {};
+    const types = Object.keys(dns);
+    if (!types.length || dns.error) {
+      return `<section class="section active"><h2>DNS Records</h2><p class="record-empty">${dns.error ? esc(dns.error) : "No DNS data in this report."}</p></section>`;
+    }
+    const groups = types.map(type => {
+      const vals = dns[type] || [];
+      const items = vals.length
+        ? vals.map(v => `<li class="mono">${esc(v)}</li>`).join("")
+        : `<div class="record-empty">none found</div>`;
+      return `<div class="record-group"><h3>${esc(type)}</h3><ul class="record-list">${items}</ul></div>`;
+    }).join("");
+    return `<section class="section active"><h2>DNS Records</h2>${groups}</section>`;
+  }
+
+  function renderSubdomains() {
+    const subs = data.subdomains || [];
+    const resolved = data.resolved_hosts || {};
+    if (!subs.length) {
+      return `<section class="section active"><h2>Subdomains</h2><p class="record-empty">No subdomains discovered via certificate transparency logs.</p></section>`;
+    }
+    const items = subs.map(s => {
+      const ips = resolved[s] || [];
+      const status = ips.length
+        ? `<span style="color:var(--accent);font-size:11px;">${esc(ips.join(", "))}</span>`
+        : `<span style="color:var(--muted);font-size:11px;">unresolved</span>`;
+      return `<div class="sub-item mono">${esc(s)}<br>${status}</div>`;
+    }).join("");
+    return `<section class="section active"><h2>Subdomains &mdash; ${subs.length} found</h2><div class="sub-grid">${items}</div></section>`;
+  }
+
+  function renderWayback() {
+    const urls = data.wayback_urls || [];
+    if (!urls.length) {
+      return `<section class="section active"><h2>Wayback URLs</h2><p class="record-empty">No Wayback Machine data in this report (run with --wayback).</p></section>`;
+    }
+    const items = urls.slice(0, 300).map(u => `<li class="mono" style="word-break:break-all;">${esc(u)}</li>`).join("");
+    const more = urls.length > 300 ? `<p class="record-empty">...and ${urls.length - 300} more (see JSON report).</p>` : "";
+    return `<section class="section active"><h2>Wayback URLs &mdash; ${urls.length} historical</h2><ul class="record-list" style="display:block;">${items}</ul>${more}</section>`;
+  }
+
+  function renderTyposquats() {
+    const all = data.typosquat_domains || [];
+    if (!all.length) {
+      return `<section class="section active"><h2>Typosquats</h2><p class="record-empty">No typosquat data in this report (run with --typosquat).</p></section>`;
+    }
+    const resolving = all.filter(t => t.resolves);
+    const flag = resolving.length
+      ? `<div class="flag-banner">${resolving.length} lookalike domain(s) currently resolve. Review for potential phishing infrastructure impersonating this target.</div>`
+      : `<p class="record-empty">None of the ${all.length} generated lookalike candidates currently resolve.</p>`;
+    const items = resolving.map(t => `<div class="sub-item mono">${esc(t.domain)}<br><span style="color:var(--amber);font-size:11px;">${esc(t.ips.join(", "))}</span></div>`).join("");
+    return `<section class="section active"><h2>Typosquat / Lookalike Domains</h2>${flag}<div class="sub-grid">${items}</div></section>`;
+  }
+
+  function renderFingerprint() {
+    const fp = data.tech_fingerprint || {};
+    const hosts = Object.keys(fp);
+    if (!hosts.length) {
+      return `<section class="section active"><h2>Tech Fingerprint</h2><p class="record-empty">No fingerprint data in this report (run with --fingerprint).</p></section>`;
+    }
+    const blocks = hosts.map(host => {
+      const f = fp[host] || {};
+      if (f.error) {
+        return `<div class="record-group"><h3>${esc(host)}</h3><div class="record-empty">${esc(f.error)}</div></div>`;
+      }
+      const rows = Object.entries(f).map(([k, v]) => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(typeof v === "object" ? JSON.stringify(v) : v)}</td></tr>`).join("");
+      return `<div class="record-group"><h3>${esc(host)}</h3><table class="kv-table">${rows}</table></div>`;
+    }).join("");
+    return `<section class="section active"><h2>Technology Fingerprint</h2><p style="color:var(--muted);font-size:13px;margin-bottom:18px;">One passive GET per live host &mdash; equivalent to opening it in a browser.</p>${blocks}</section>`;
+  }
+
+  function renderExposure() {
+    const exp = data.exposure_lookups || {};
+    const ips = Object.keys(exp);
+    if (!ips.length) {
+      return `<section class="section active"><h2>Exposure Lookups</h2><p class="record-empty">No exposure data in this report (run with --internetdb, --shodan-key, or --censys-id/--censys-secret).</p></section>`;
+    }
+    const blocks = ips.map(ip => {
+      const entry = exp[ip];
+      const rows = Object.entries(entry).map(([source, val]) => `<tr><td class="mono">${esc(source)}</td><td class="mono">${esc(JSON.stringify(val))}</td></tr>`).join("");
+      return `<div class="record-group"><h3>${esc(ip)}</h3><table class="kv-table">${rows}</table></div>`;
+    }).join("");
+    return `<section class="section active"><h2>Exposure Lookups</h2><p style="color:var(--muted);font-size:13px;margin-bottom:18px;">Reads data these services already indexed &mdash; no direct scanning performed here.</p>${blocks}</section>`;
+  }
+
+  function renderGithub() {
+    const hits = data.github_code_hits || [];
+    if (!hits.length) {
+      return `<section class="section active"><h2>GitHub Hits</h2><p class="record-empty">No GitHub search data in this report (run with --github-search).</p></section>`;
+    }
+    const items = hits.map(h => {
+      if (h.repo) {
+        return `<li><a href="${esc(h.url)}" target="_blank" rel="noopener" class="mono" style="color:var(--accent);">${esc(h.repo)}: ${esc(h.path)}</a></li>`;
+      }
+      return `<li class="record-empty">query "${esc(h.query)}" &mdash; ${esc(h.error)}</li>`;
+    }).join("");
+    return `<section class="section active"><h2>GitHub Code Search</h2><ul class="record-list" style="display:block;">${items}</ul></section>`;
+  }
+
+  function renderEmails() {
+    const patterns = data.email_patterns || [];
+    const samples = data.sample_emails || [];
+    if (!patterns.length && !samples.length) {
+      return `<section class="section active"><h2>Email Patterns</h2><p class="record-empty">No email patterns in this report (pass --names to generate samples).</p></section>`;
+    }
+    const flag = `<div class="flag-banner">Unverified pattern guesses, not harvested addresses. Confirm through authorized channels before use.</div>`;
+    const patternItems = patterns.map(p => `<li><span class="mono">${esc(p)}</span><button class="copy-btn" data-value="${esc(p)}">copy</button></li>`).join("");
+    let sampleBlock = "";
+    if (samples.length) {
+      const sampleItems = samples.map(s => `<li><span class="mono">${esc(s)}</span><button class="copy-btn" data-value="${esc(s)}">copy</button></li>`).join("");
+      sampleBlock = `<div class="dork-cat">Candidate addresses</div><ul class="dork-list">${sampleItems}</ul>`;
+    }
+    return `<section class="section active"><h2>Email Patterns</h2>${flag}<div class="dork-cat">Generic patterns</div><ul class="pattern-list">${patternItems}</ul>${sampleBlock}</section>`;
+  }
+
+  function renderDorks() {
+    const dorks = data.search_dorks || {};
+    const cats = Object.keys(dorks);
+    if (!cats.length) {
+      return `<section class="section active"><h2>Search Dorks</h2><p class="record-empty">No dorks generated for this report.</p></section>`;
+    }
+    const blocks = cats.map(cat => {
+      const items = dorks[cat].map(q => `<li><span class="mono">${esc(q)}</span><button class="copy-btn" data-value="${esc(q)}">copy</button></li>`).join("");
+      return `<div class="dork-cat">${esc(cat.replace(/_/g, " "))}</div><ul class="dork-list">${items}</ul>`;
+    }).join("");
+    return `<section class="section active"><h2>Search Dorks</h2><p style="color:var(--muted);font-size:13px;margin-bottom:18px;">For manual analyst review &mdash; nothing here is auto-executed.</p>${blocks}</section>`;
+  }
+
+  function renderNotes() {
+    const notes = data.notes || [];
+    const items = notes.length ? notes.map(n => `<li>${esc(n)}</li>`).join("") : "<li>No notes recorded.</li>";
+    return `<section class="section active"><h2>Notes</h2><ul class="notes-list">${items}</ul></section>`;
+  }
+
+  // Minimal sample so the dashboard can be previewed without a real report.
+  const SAMPLE_DATA = {
+    target_domain: "example.com",
+    company_name: "Example Corp",
+    timestamp: new Date().toISOString(),
+    whois: {
+      registrar: "Example Registrar, Inc.",
+      creation_date: "1997-08-14",
+      expiration_date: "2027-08-13",
+      name_servers: ["ns1.example.com", "ns2.example.com"],
+    },
+    dns_records: {
+      A: ["93.184.216.34"],
+      MX: ["10 mail.example.com"],
+      NS: ["ns1.example.com", "ns2.example.com"],
+      TXT: ["v=spf1 include:_spf.example.com ~all"],
+      AAAA: [],
+      SOA: ["ns1.example.com admin.example.com 2024010100"],
+      CNAME: [],
+    },
+    subdomains: ["mail.example.com", "vpn.example.com", "dev.example.com", "staging.example.com"],
+    resolved_hosts: {
+      "mail.example.com": ["93.184.216.40"],
+      "vpn.example.com": ["93.184.216.41"],
+      "dev.example.com": [],
+      "staging.example.com": [],
+      "example.com": ["93.184.216.34"],
+    },
+    wayback_urls: [
+      "https://old.example.com/press/2019-launch.html",
+      "https://example.com/careers/senior-engineer",
+      "https://example.com/legacy-portal/login",
+    ],
+    typosquat_domains: [
+      { domain: "exampl.com", resolves: false, ips: [] },
+      { domain: "examplle.com", resolves: true, ips: ["185.53.178.10"] },
+      { domain: "exanple.com", resolves: false, ips: [] },
+    ],
+    tech_fingerprint: {
+      "mail.example.com": {
+        url: "https://mail.example.com/", status_code: 200,
+        server: "nginx/1.24.0", powered_by: "", title: "Webmail Login",
+        headers_of_interest: { "strict-transport-security": "max-age=63072000" },
+      },
+    },
+    exposure_lookups: {
+      "93.184.216.40": { internetdb: { found: true, ports: [22, 80, 443], vulns: [] } },
+    },
+    github_code_hits: [
+      { query: '"example.com"', repo: "someuser/config-backup", path: "settings.env.bak", url: "https://github.com/someuser/config-backup/blob/main/settings.env.bak" },
+    ],
+    email_patterns: ["first.last@example.com", "flast@example.com", "first@example.com"],
+    sample_emails: ["john.smith@example.com", "jsmith@example.com"],
+    search_dorks: {
+      google_general: ['site:example.com filetype:pdf', 'site:example.com intitle:"index of"'],
+      code_repos: ['site:github.com "Example Corp"'],
+      social_and_people: ['site:linkedin.com/company "Example Corp"'],
+    },
+    notes: ["All data sourced from public records. Email addresses are unverified pattern guesses."],
+  };
+})();
+</script>
+
+</body>
+</html>

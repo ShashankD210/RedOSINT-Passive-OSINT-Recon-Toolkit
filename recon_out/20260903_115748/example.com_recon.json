@@ -1,0 +1,549 @@
+{
+  "target_domain": "example.com",
+  "company_name": null,
+  "timestamp": "2026-09-03T06:27:50.243472+00:00",
+  "whois": {
+    "domain_name": "EXAMPLE.COM",
+    "registrar": "RESERVED-Internet Assigned Numbers Authority",
+    "creation_date": "1995-08-14T04:00:00+00:00",
+    "expiration_date": "2027-08-13T04:00:00+00:00",
+    "updated_date": "2026-08-14T08:01:43+00:00",
+    "name_servers": [
+      "ELLIOTT.NS.CLOUDFLARE.COM",
+      "HERA.NS.CLOUDFLARE.COM"
+    ],
+    "emails": null,
+    "org": null,
+    "country": null,
+    "status": [
+      "clientDeleteProhibited https://icann.org/epp#clientDeleteProhibited",
+      "clientTransferProhibited https://icann.org/epp#clientTransferProhibited",
+      "clientUpdateProhibited https://icann.org/epp#clientUpdateProhibited"
+    ]
+  },
+  "dns_records": {
+    "A": [
+      "172.66.147.243",
+      "104.20.23.154"
+    ],
+    "AAAA": [
+      "2606:4700:8d75:72db:f2a5:a67:ef6b:ff98"
+    ],
+    "MX": [
+      "0 ."
+    ],
+    "NS": [
+      "elliott.ns.cloudflare.com.",
+      "hera.ns.cloudflare.com."
+    ],
+    "TXT": [
+      "\"v=spf1 -all\"",
+      "\"_k2n1y4vw3qtb4skdx9e7dxt97qrmmq9\""
+    ],
+    "SOA": [
+      "elliott.ns.cloudflare.com. dns.cloudflare.com. 2413856909 10000 2400 604800 1800"
+    ],
+    "CNAME": []
+  },
+  "subdomains": [
+    "AS207960 Test Intermediate - example.com",
+    "dev.example.com",
+    "example.com",
+    "m.example.com",
+    "m.testexample.com",
+    "products.example.com",
+    "subjectname@example.com",
+    "support.example.com",
+    "user@example.com",
+    "www.example.com"
+  ],
+  "resolved_hosts": {
+    "AS207960 Test Intermediate - example.com": [],
+    "dev.example.com": [],
+    "example.com": [
+      "104.20.23.154",
+      "172.66.147.243"
+    ],
+    "m.example.com": [],
+    "m.testexample.com": [
+      "13.248.169.48",
+      "76.223.54.146"
+    ],
+    "products.example.com": [],
+    "subjectname@example.com": [],
+    "support.example.com": [],
+    "user@example.com": [],
+    "www.example.com": [
+      "104.20.23.154",
+      "172.66.147.243"
+    ]
+  },
+  "email_patterns": [
+    "first.last@example.com",
+    "firstlast@example.com",
+    "flast@example.com",
+    "first.l@example.com",
+    "first@example.com",
+    "last.first@example.com",
+    "f.last@example.com"
+  ],
+  "sample_emails": [],
+  "search_dorks": {
+    "google_general": [
+      "site:example.com",
+      "site:example.com filetype:pdf",
+      "site:example.com filetype:xlsx OR filetype:docx OR filetype:pptx",
+      "site:example.com intitle:\"index of\"",
+      "\"example.com\" \"confidential\"",
+      "\"example.com\" \"internal use only\""
+    ],
+    "code_repos": [
+      "site:github.com \"example.com\"",
+      "site:github.com \"example.com\" password OR secret OR api_key",
+      "site:gitlab.com \"example.com\"",
+      "site:pastebin.com \"example.com\""
+    ],
+    "social_and_people": [
+      "site:linkedin.com/in \"example.com\"",
+      "site:linkedin.com/company \"example.com\"",
+      "site:twitter.com \"example.com\"",
+      "site:x.com \"example.com\""
+    ],
+    "job_postings_tech_stack": [
+      "\"example.com\" careers \"we use\" OR \"tech stack\"",
+      "site:stackoverflow.com \"example.com\"",
+      "\"example.com\" site:indeed.com"
+    ],
+    "breach_and_exposure_awareness": [
+      "\"example.com\" site:haveibeenpwned.com",
+      "\"example.com\" \"leaked\" OR \"breach\""
+    ]
+  },
+  "wayback_urls": [],
+  "typosquat_domains": [
+    {
+      "domain": "e-xample.com",
+      "resolves": true,
+      "ips": [
+        "172.67.130.200",
+        "104.21.9.2"
+      ]
+    },
+    {
+      "domain": "eample.com",
+      "resolves": true,
+      "ips": [
+        "76.223.54.146",
+        "13.248.169.48"
+      ]
+    },
+    {
+      "domain": "eaxmple.com",
+      "resolves": true,
+      "ips": [
+        "202.181.103.212",
+        "157.7.236.66"
+      ]
+    },
+    {
+      "domain": "eexample.com",
+      "resolves": true,
+      "ips": [
+        "96.38.240.54"
+      ]
+    },
+    {
+      "domain": "ex-ample.com",
+      "resolves": true,
+      "ips": [
+        "172.67.154.24",
+        "104.21.32.188"
+      ]
+    },
+    {
+      "domain": "examle.com",
+      "resolves": true,
+      "ips": [
+        "95.211.136.186"
+      ]
+    },
+    {
+      "domain": "examlpe.com",
+      "resolves": true,
+      "ips": [
+        "54.243.117.197",
+        "13.223.25.84"
+      ]
+    },
+    {
+      "domain": "exammple.com",
+      "resolves": true,
+      "ips": [
+        "13.223.25.84",
+        "54.243.117.197"
+      ]
+    },
+    {
+      "domain": "examp-le.com",
+      "resolves": true,
+      "ips": [
+        "172.234.27.224",
+        "172.239.193.217",
+        "172.237.159.210"
+      ]
+    },
+    {
+      "domain": "exampe.com",
+      "resolves": true,
+      "ips": [
+        "172.239.194.227",
+        "172.238.172.116",
+        "172.239.194.117"
+      ]
+    },
+    {
+      "domain": "exampel.com",
+      "resolves": true,
+      "ips": [
+        "192.64.151.235"
+      ]
+    },
+    {
+      "domain": "exampl.com",
+      "resolves": true,
+      "ips": [
+        "199.191.50.184"
+      ]
+    },
+    {
+      "domain": "exampld.com",
+      "resolves": true,
+      "ips": [
+        "207.207.210.50",
+        "207.207.210.36",
+        "207.207.210.23"
+      ]
+    },
+    {
+      "domain": "examplee.com",
+      "resolves": true,
+      "ips": [
+        "162.248.211.18"
+      ]
+    },
+    {
+      "domain": "examplle.com",
+      "resolves": true,
+      "ips": [
+        "104.21.25.153",
+        "172.67.134.87"
+      ]
+    },
+    {
+      "domain": "examplr.com",
+      "resolves": true,
+      "ips": [
+        "103.224.182.244"
+      ]
+    },
+    {
+      "domain": "examplw.com",
+      "resolves": true,
+      "ips": [
+        "103.224.182.244"
+      ]
+    },
+    {
+      "domain": "exampple.com",
+      "resolves": true,
+      "ips": [
+        "15.197.148.33",
+        "3.33.130.190"
+      ]
+    },
+    {
+      "domain": "exanple.com",
+      "resolves": true,
+      "ips": [
+        "172.67.128.140",
+        "104.21.1.52"
+      ]
+    },
+    {
+      "domain": "exaple.com",
+      "resolves": true,
+      "ips": [
+        "104.247.81.99"
+      ]
+    },
+    {
+      "domain": "exapmle.com",
+      "resolves": true,
+      "ips": [
+        "103.224.182.243"
+      ]
+    },
+    {
+      "domain": "exmaple.com",
+      "resolves": true,
+      "ips": [
+        "104.18.75.230",
+        "104.18.74.230"
+      ]
+    },
+    {
+      "domain": "exmple.com",
+      "resolves": true,
+      "ips": [
+        "67.210.233.131"
+      ]
+    },
+    {
+      "domain": "exsmple.com",
+      "resolves": true,
+      "ips": [
+        "54.243.117.197",
+        "13.223.25.84"
+      ]
+    },
+    {
+      "domain": "exxample.com",
+      "resolves": true,
+      "ips": [
+        "172.67.144.240",
+        "104.21.10.82"
+      ]
+    },
+    {
+      "domain": "fxample.com",
+      "resolves": true,
+      "ips": [
+        "164.138.218.107"
+      ]
+    },
+    {
+      "domain": "rxample.com",
+      "resolves": true,
+      "ips": [
+        "13.223.25.84",
+        "54.243.117.197"
+      ]
+    },
+    {
+      "domain": "wxample.com",
+      "resolves": true,
+      "ips": [
+        "172.239.194.117",
+        "172.239.194.227",
+        "172.238.172.116"
+      ]
+    },
+    {
+      "domain": "xample.com",
+      "resolves": true,
+      "ips": [
+        "23.227.38.65"
+      ]
+    },
+    {
+      "domain": "dxample.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exa-mple.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exaample.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exajple.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exakple.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exam-ple.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exampke.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exampl-e.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "examplf.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exampls.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exampoe.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "examppe.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exqmple.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "exzmple.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "sxample.com",
+      "resolves": false,
+      "ips": []
+    },
+    {
+      "domain": "xeample.com",
+      "resolves": false,
+      "ips": []
+    }
+  ],
+  "tech_fingerprint": {
+    "example.com": {
+      "url": "https://example.com/",
+      "status_code": 200,
+      "server": "cloudflare",
+      "powered_by": "",
+      "headers_of_interest": {},
+      "title": "Example Domain",
+      "generator": ""
+    },
+    "m.testexample.com": {
+      "error": "host did not respond over HTTPS or HTTP"
+    },
+    "www.example.com": {
+      "url": "https://www.example.com/",
+      "status_code": 200,
+      "server": "cloudflare",
+      "powered_by": "",
+      "headers_of_interest": {},
+      "title": "Example Domain",
+      "generator": ""
+    }
+  },
+  "exposure_lookups": {
+    "104.20.23.154": {
+      "internetdb": {
+        "found": true,
+        "ports": [
+          80,
+          443,
+          2052,
+          2053,
+          2082,
+          2083,
+          2086,
+          2087,
+          2095,
+          2096,
+          8080,
+          8443,
+          8880
+        ],
+        "hostnames": [
+          "infrastructure-services.dock.tech"
+        ],
+        "cpes": [
+          "cpe:/a:cloudflare:cloudflare"
+        ],
+        "vulns": []
+      }
+    },
+    "13.248.169.48": {
+      "internetdb": {
+        "found": true,
+        "ports": [
+          80,
+          443
+        ],
+        "hostnames": [
+          "staffremote.paxconstruction.com",
+          "sleep.heartsforhope.org",
+          "a904c694c05102f30.awsglobalaccelerator.com"
+        ],
+        "cpes": [],
+        "vulns": []
+      }
+    },
+    "172.66.147.243": {
+      "internetdb": {
+        "found": true,
+        "ports": [
+          80,
+          443,
+          2052,
+          2053,
+          2082,
+          2083,
+          2086,
+          2087,
+          2096,
+          8080,
+          8443,
+          8880
+        ],
+        "hostnames": [
+          "www.example.com",
+          "example.com"
+        ],
+        "cpes": [
+          "cpe:/a:cloudflare:cloudflare"
+        ],
+        "vulns": []
+      }
+    },
+    "76.223.54.146": {
+      "internetdb": {
+        "found": true,
+        "ports": [
+          80,
+          443
+        ],
+        "hostnames": [
+          "autodiscover.vdml.com",
+          "a904c694c05102f30.awsglobalaccelerator.com",
+          "www.ofinovardweb.nubiola.com"
+        ],
+        "cpes": [],
+        "vulns": []
+      }
+    }
+  },
+  "github_code_hits": [
+    {
+      "query": "\"example.com\"",
+      "error": "GitHub code search requires authentication \u2014 pass --github-token with a personal access token (no special scopes needed for public code search)"
+    }
+  ],
+  "notes": [
+    "All data sourced from public records (WHOIS/DNS/CT logs/Wayback/GitHub search) and, where enabled, a single passive GET per live host. Email addresses are UNVERIFIED pattern guesses, not harvested data \u2014 confirm through authorized channels before use. This tool performs no port scanning, exploitation, or brute forcing; hosts.txt/subdomains.txt are provided to hand verified in-scope targets to a separately authorized active-testing stage."
+  ]
+}
