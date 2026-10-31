@@ -35,7 +35,7 @@ dedicated tools (e.g. nmap, nuclei) — this script exports a hosts.txt so you c
 feed verified in-scope hosts straight into that next stage.
 
 Requirements:
-  pip install dnspython requests python-whois reportlab --break-system-packages
+  python -m pip install -r requirements.txt
 
 Usage:
   python3 osint_recon.py --domain example.com --company "Example Corp" --output ./recon_out
@@ -44,8 +44,12 @@ Usage:
 """
 
 import argparse
+import html
+import ipaddress
 import json
+import os
 import re
+import socket
 import string
 import sys
 import time
@@ -54,10 +58,65 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import List, Dict, Optional
 
+MAX_FINGERPRINT_BYTES = 1_000_000
+
+
+def normalize_domain(domain: str) -> str:
+    """Validate a DNS hostname and return its lowercase ASCII form."""
+    value = domain.strip()
+    if value.endswith("."):
+        value = value[:-1]
+    if not value or value.endswith("."):
+        raise ValueError("domain must be a fully qualified hostname")
+    try:
+        normalized = value.encode("idna").decode("ascii").lower()
+    except UnicodeError as exc:
+        raise ValueError("domain is not a valid DNS hostname") from exc
+    labels = normalized.split(".")
+    if len(normalized) > 253 or len(labels) < 2:
+        raise ValueError("domain must contain at least two valid DNS labels")
+    try:
+        ipaddress.ip_address(normalized)
+    except ValueError:
+        pass
+    else:
+        raise ValueError("use --ip for an IP address")
+    label_pattern = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\Z")
+    if any(not label_pattern.fullmatch(label) for label in labels):
+        raise ValueError("domain contains an invalid DNS label")
+    return normalized
+
+
+def report_stem(target: str) -> str:
+    """Create a filename-safe report stem from a target."""
+    return re.sub(r"[^A-Za-z0-9.-]", "_", target).strip(".") or "target"
+
+
+def restrict_file_permissions(path: Path) -> None:
+    if os.name == "posix":
+        path.chmod(0o600)
+
+
+def resolves_only_to_global_addresses(host: str) -> bool:
+    """Reject fingerprint targets that resolve to private or special-use IPs."""
+    try:
+        address = ipaddress.ip_address(host.strip("[]"))
+    except ValueError:
+        try:
+            addresses = {
+                ipaddress.ip_address(info[4][0])
+                for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
+            }
+        except (OSError, ValueError):
+            return False
+        return bool(addresses) and all(address.is_global for address in addresses)
+    return address.is_global
+
+
 try:
     import requests
 except ImportError:
-    print("[!] Missing dependency: requests. Install with:\n    pip install requests --break-system-packages")
+    print("[!] Missing dependency: requests. Activate your virtual environment and run:\n    python -m pip install requests")
     sys.exit(1)
 
 try:
@@ -102,6 +161,8 @@ class ReconResult:
     tech_fingerprint: Dict[str, Dict] = field(default_factory=dict)
     exposure_lookups: Dict[str, Dict] = field(default_factory=dict)  # ip -> {internetdb/shodan/censys: {...}}
     github_code_hits: List[Dict] = field(default_factory=list)
+    security_posture: List[Dict[str, str]] = field(default_factory=list)
+    advisor_recommendations: List[Dict[str, str]] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
 
 
@@ -112,7 +173,7 @@ class ReconResult:
 def run_whois(domain: str) -> Dict:
     print(f"[*] Running WHOIS lookup for {domain} ...")
     if not HAVE_PYWHOIS:
-        return {"error": "python-whois not installed. pip install python-whois --break-system-packages"}
+        return {"error": "python-whois not installed. Activate your virtual environment and run: python -m pip install python-whois"}
     try:
         w = pywhois.whois(domain)
         data = {}
@@ -138,21 +199,32 @@ def run_whois(domain: str) -> Dict:
 # 2. DNS enumeration
 # --------------------------------------------------------------------------
 
-def run_dns_enum(domain: str) -> Dict:
+def run_dns_enum(domain: str, include_security_records: bool = False) -> Dict:
     print(f"[*] Enumerating DNS records for {domain} ...")
     results = {}
     if not HAVE_DNSPYTHON:
-        results["error"] = "dnspython not installed. pip install dnspython --break-system-packages"
+        results["error"] = "dnspython not installed. Activate your virtual environment and run: python -m pip install dnspython"
         return results
 
     record_types = ["A", "AAAA", "MX", "NS", "TXT", "SOA", "CNAME"]
+    if include_security_records:
+        record_types.extend(["CAA", "DMARC"])
     resolver = dns.resolver.Resolver()
+    query_errors = {}
     for rtype in record_types:
         try:
-            answers = resolver.resolve(domain, rtype, lifetime=5)
+            query_name = f"_dmarc.{domain}" if rtype == "DMARC" else domain
+            answers = resolver.resolve(
+                query_name, "TXT" if rtype == "DMARC" else rtype, lifetime=5
+            )
             results[rtype] = [str(r.to_text()) for r in answers]
+        except (dns.resolver.NoAnswer, dns.resolver.NXDOMAIN):
+            results[rtype] = []
         except Exception:
             results[rtype] = []
+            query_errors[rtype] = "DNS query failed"
+    if query_errors:
+        results["lookup_errors"] = query_errors
     return results
 
 
@@ -161,6 +233,7 @@ def run_dns_enum(domain: str) -> Dict:
 # --------------------------------------------------------------------------
 
 def run_crtsh_subdomains(domain: str) -> List[str]:
+    domain = normalize_domain(domain)
     print(f"[*] Querying crt.sh certificate transparency logs for {domain} ...")
     subdomains = set()
     url = f"https://crt.sh/?q=%25.{domain}&output=json"
@@ -171,9 +244,13 @@ def run_crtsh_subdomains(domain: str) -> List[str]:
         for entry in entries:
             name_value = entry.get("name_value", "")
             for line in name_value.split("\n"):
-                line = line.strip().lstrip("*.")
-                if line.endswith(domain):
-                    subdomains.add(line)
+                candidate = line.strip().lstrip("*.").rstrip(".")
+                try:
+                    candidate = normalize_domain(candidate)
+                except ValueError:
+                    continue
+                if candidate == domain or candidate.endswith(f".{domain}"):
+                    subdomains.add(candidate)
     except Exception as e:
         print(f"[!] crt.sh query failed: {e}")
     return sorted(subdomains)
@@ -204,7 +281,7 @@ def resolve_hosts(subdomains: List[str], root_domain: str) -> Dict[str, List[str
 def write_hosts_txt(resolved_hosts: Dict[str, List[str]], output_dir: Path) -> Path:
     """Plain-text hostname/IP list for handing off to a separately-authorized
     active-scanning stage (nmap, nuclei, etc.) — this tool does not scan itself."""
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = output_dir / "hosts.txt"
     with open(path, "w") as f:
         for host, ips in sorted(resolved_hosts.items()):
@@ -212,6 +289,7 @@ def write_hosts_txt(resolved_hosts: Dict[str, List[str]], output_dir: Path) -> P
                 f.write(f"{host}\t{','.join(ips)}\n")
             else:
                 f.write(f"{host}\t(unresolved)\n")
+    restrict_file_permissions(path)
     print(f"[+] Host list for next-stage tooling written: {path}")
     return path
 
@@ -398,24 +476,35 @@ def fingerprint_host(host: str, timeout: int = 8) -> Dict:
     site. Reads only response headers and public HTML metadata; no crawling,
     no auth bypass, no payloads."""
     result = {}
+    if not resolves_only_to_global_addresses(host):
+        return {"error": "host does not resolve exclusively to public IP addresses"}
     for scheme in ("https", "http"):
         url = f"{scheme}://{host}/"
         try:
-            resp = requests.get(url, timeout=timeout, allow_redirects=True,
-                                 headers={"User-Agent": "Mozilla/5.0 (osint-recon-tool)"})
-            result["url"] = resp.url
-            result["status_code"] = resp.status_code
-            result["server"] = resp.headers.get("Server", "")
-            result["powered_by"] = resp.headers.get("X-Powered-By", "")
-            result["headers_of_interest"] = {
-                k: v for k, v in resp.headers.items()
-                if k.lower() in ("content-security-policy", "strict-transport-security", "x-frame-options")
-            }
-            title_match = TITLE_RE.search(resp.text or "")
-            result["title"] = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else ""
-            gen_match = GENERATOR_RE.search(resp.text or "")
-            result["generator"] = gen_match.group(1) if gen_match else ""
-            return result
+            with requests.get(
+                url, timeout=timeout, allow_redirects=False, stream=True,
+                headers={"User-Agent": "Mozilla/5.0 (osint-recon-tool)"},
+            ) as resp:
+                result["url"] = resp.url
+                result["status_code"] = resp.status_code
+                result["server"] = resp.headers.get("Server", "")
+                result["powered_by"] = resp.headers.get("X-Powered-By", "")
+                result["headers_of_interest"] = {
+                    k: v for k, v in resp.headers.items()
+                    if k.lower() in ("content-security-policy", "strict-transport-security", "x-frame-options")
+                }
+                content = bytearray()
+                for chunk in resp.iter_content(chunk_size=65536):
+                    if chunk:
+                        content.extend(chunk[:MAX_FINGERPRINT_BYTES - len(content)])
+                    if len(content) >= MAX_FINGERPRINT_BYTES:
+                        break
+                page = content.decode(resp.encoding or "utf-8", errors="replace")
+                title_match = TITLE_RE.search(page)
+                result["title"] = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else ""
+                gen_match = GENERATOR_RE.search(page)
+                result["generator"] = gen_match.group(1) if gen_match else ""
+                return result
         except Exception:
             continue
     result["error"] = "host did not respond over HTTPS or HTTP"
@@ -519,7 +608,7 @@ def query_shodan(ip: str, api_key: str) -> Dict:
             "vulns": sorted(data.get("vulns", [])) if data.get("vulns") else [],
         }
     except Exception as e:
-        return {"error": str(e)}
+        return {"error": f"Shodan request failed ({type(e).__name__})"}
 
 
 def query_censys(ip: str, api_id: str, api_secret: str) -> Dict:
@@ -576,23 +665,27 @@ def write_flat_exports(result: ReconResult, output_dir: Path):
     if result.subdomains:
         with open(output_dir / "subdomains.txt", "w") as f:
             f.write("\n".join(result.subdomains) + "\n")
+        restrict_file_permissions(output_dir / "subdomains.txt")
         print(f"[+] subdomains.txt written ({len(result.subdomains)} hosts)")
 
     live_hosts = sorted(h for h, ips in result.resolved_hosts.items() if ips)
     if live_hosts:
         with open(output_dir / "live_subdomains.txt", "w") as f:
             f.write("\n".join(live_hosts) + "\n")
+        restrict_file_permissions(output_dir / "live_subdomains.txt")
         print(f"[+] live_subdomains.txt written ({len(live_hosts)} responding hosts)")
 
     if result.sample_emails:
         with open(output_dir / "emails.txt", "w") as f:
             f.write("\n".join(sorted(set(result.sample_emails))) + "\n")
+        restrict_file_permissions(output_dir / "emails.txt")
         print(f"[+] emails.txt written ({len(set(result.sample_emails))} candidates)")
 
     resolving_typosquats = [t["domain"] for t in result.typosquat_domains if t.get("resolves")]
     if resolving_typosquats:
         with open(output_dir / "resolving_typosquats.txt", "w") as f:
             f.write("\n".join(resolving_typosquats) + "\n")
+        restrict_file_permissions(output_dir / "resolving_typosquats.txt")
         print(f"[+] resolving_typosquats.txt written ({len(resolving_typosquats)} live lookalikes — review for phishing infra)")
 
 
@@ -689,13 +782,371 @@ def build_markdown(result: ReconResult) -> str:
     return "\n".join(lines)
 
 
+def build_security_posture(result: ReconResult) -> List[Dict[str, str]]:
+    """Assess selected defensive DNS and HTTP settings from passive evidence."""
+    checks: List[Dict[str, str]] = []
+
+    def add(status: str, title: str, evidence: str, recommendation: str) -> None:
+        checks.append({
+            "status": status,
+            "title": title,
+            "evidence": evidence,
+            "recommendation": recommendation,
+        })
+
+    dns = result.dns_records
+    query_errors = dns.get("lookup_errors", {})
+    if "TXT" in dns and query_errors.get("TXT"):
+        add(
+            "info",
+            "SPF lookup unavailable",
+            "The TXT DNS query failed, so SPF policy could not be assessed.",
+            "Retry the passive lookup and validate the DNS resolver's availability before drawing conclusions.",
+        )
+    elif "TXT" in dns:
+        txt_records = [
+            str(record).replace('" "', "").strip('"')
+            for record in dns.get("TXT", [])
+        ]
+        spf_records = [record for record in txt_records if record.lower().startswith("v=spf1")]
+        if not spf_records:
+            add(
+                "review",
+                "SPF record not observed",
+                "No SPF policy was present in the queried root-domain TXT records.",
+                "If this domain sends email, verify all legitimate senders and consider publishing "
+                "an SPF policy; confirm impact before enforcing a hard-fail policy.",
+            )
+        elif len(spf_records) > 1:
+            add(
+                "review",
+                "Multiple SPF records observed",
+                f"{len(spf_records)} SPF records were returned; receivers may treat this as a permerror.",
+                "Consolidate authorized senders into one SPF record and validate it with your mail-security owner.",
+            )
+        elif re.search(r"(?:^|\s)[+?]all(?:\s|$)", spf_records[0], re.IGNORECASE):
+            add(
+                "review",
+                "SPF policy uses a permissive all mechanism",
+                "The observed SPF record ends with +all or ?all.",
+                "Verify intended senders and adopt an appropriate SPF ending only after assessing "
+                "delivery impact and testing in your environment.",
+            )
+        else:
+            add(
+                "observed",
+                "SPF record observed",
+                "A single SPF TXT record was returned; this check does not validate all includes or sender alignment.",
+                "Periodically review authorized senders, DNS lookup limits, and alignment with DMARC.",
+            )
+
+    if "DMARC" in dns and query_errors.get("DMARC"):
+        add(
+            "info",
+            "DMARC lookup unavailable",
+            "The DMARC DNS query failed, so policy presence could not be assessed.",
+            "Retry the passive lookup and validate the DNS resolver's availability before drawing conclusions.",
+        )
+    elif "DMARC" in dns:
+        dmarc_records = [
+            str(record).replace('" "', "").strip('"')
+            for record in dns.get("DMARC", [])
+            if str(record).strip('"').lower().startswith("v=dmarc1")
+        ]
+        if not dmarc_records:
+            add(
+                "review",
+                "DMARC policy not observed",
+                "No DMARC TXT policy was returned for _dmarc." + result.target_domain + ".",
+                "If the domain sends email, establish reporting and a monitored rollout plan; "
+                "move toward enforcement only after legitimate mail sources are aligned.",
+            )
+        elif len(dmarc_records) > 1:
+            add(
+                "review",
+                "Multiple DMARC policies observed",
+                f"{len(dmarc_records)} DMARC policies were returned.",
+                "Verify the published policy and remove unintended duplicates according to your mail-security change process.",
+            )
+        elif re.search(r"(?:^|;)\s*p\s*=\s*none(?:;|$)", dmarc_records[0], re.IGNORECASE):
+            add(
+                "review",
+                "DMARC is in monitoring mode",
+                "The observed DMARC policy uses p=none.",
+                "Review aggregate reports and alignment; consider a staged enforcement plan only when mail flows are understood.",
+            )
+        else:
+            add(
+                "observed",
+                "DMARC policy observed",
+                "A DMARC policy was returned; this check does not validate reporting destinations or alignment.",
+                "Review policy coverage, aggregate reporting, and alignment as part of routine mail-security maintenance.",
+            )
+
+    if "CAA" in dns and query_errors.get("CAA"):
+        add(
+            "info",
+            "CAA lookup unavailable",
+            "The CAA DNS query failed, so certificate-issuance policy could not be assessed.",
+            "Retry the passive lookup and validate the DNS resolver's availability before drawing conclusions.",
+        )
+    elif "CAA" in dns:
+        if dns.get("CAA"):
+            add(
+                "observed",
+                "CAA records observed",
+                f"{len(dns['CAA'])} CAA record(s) were returned.",
+                "Confirm the authorized certificate authorities and issuance/reporting directives match policy.",
+            )
+        else:
+            add(
+                "info",
+                "No CAA record observed",
+                "The CAA query returned no records; CAA is an optional certificate-issuance restriction.",
+                "Consider restricting certificate issuance to approved authorities if that fits your certificate-management process.",
+            )
+
+    for host, fingerprint in result.tech_fingerprint.items():
+        if not isinstance(fingerprint, dict) or fingerprint.get("error"):
+            continue
+        headers = {
+            str(name).lower(): str(value)
+            for name, value in (fingerprint.get("headers_of_interest") or {}).items()
+        }
+        missing = []
+        if fingerprint.get("url", "").lower().startswith("https://") and not headers.get("strict-transport-security"):
+            missing.append("Strict-Transport-Security")
+        if not headers.get("content-security-policy"):
+            missing.append("Content-Security-Policy")
+        if not headers.get("x-frame-options") and "frame-ancestors" not in headers.get("content-security-policy", "").lower():
+            missing.append("X-Frame-Options or CSP frame-ancestors")
+        if missing:
+            add(
+                "review",
+                f"Review HTTP security headers for {host}",
+                "The collected response did not include: " + ", ".join(missing) + ".",
+                "Compare the response with your security-header baseline; apply headers appropriate "
+                "to the application and test compatibility before deployment.",
+            )
+        else:
+            add(
+                "observed",
+                f"Selected HTTP security headers observed for {host}",
+                "The collected response included HSTS, CSP, and a clickjacking mitigation.",
+                "Review directives, scope, and browser behavior; header presence alone does not establish effectiveness.",
+            )
+
+    return checks
+
+
+def build_advisor_recommendations(result: ReconResult) -> List[Dict[str, str]]:
+    """Generate transparent, local defensive recommendations from report data."""
+    recommendations = []
+
+    def add(priority: str, title: str, evidence: str, action: str) -> None:
+        recommendations.append({
+            "priority": priority,
+            "title": title,
+            "evidence": evidence,
+            "action": action,
+        })
+
+    reported_vulnerabilities = sorted({
+        vulnerability
+        for exposure in result.exposure_lookups.values()
+        for source in exposure.values()
+        for vulnerability in source.get("vulns", [])
+        if isinstance(vulnerability, str)
+    })
+    if reported_vulnerabilities:
+        add(
+            "high",
+            "Validate indexed vulnerability references",
+            f"Public exposure sources listed {len(reported_vulnerabilities)} vulnerability reference(s).",
+            "Compare each reference with your authorized asset inventory and vendor advisories; "
+            "prioritize supported patches and verify remediation through approved processes.",
+        )
+
+    resolving_lookalikes = [
+        item.get("domain", "")
+        for item in result.typosquat_domains
+        if item.get("resolves") and item.get("domain")
+    ]
+    if resolving_lookalikes:
+        add(
+            "medium",
+            "Review resolving lookalike domains",
+            f"{len(resolving_lookalikes)} generated lookalike domain(s) resolved.",
+            "Have the brand-protection or incident-response owner review ownership and "
+            "possible impersonation; use registrar or hosting-provider reporting channels "
+            "where appropriate.",
+        )
+
+    code_hits = [hit for hit in result.github_code_hits if hit.get("repo")]
+    if code_hits:
+        add(
+            "high",
+            "Review public code-search references",
+            f"Public code search returned {len(code_hits)} matching result(s); a match does not prove a secret is exposed.",
+            "Ask repository owners to verify whether any result contains sensitive material. "
+            "If a credential is confirmed exposed, revoke and rotate it, then review access logs.",
+        )
+
+    if result.subdomains:
+        add(
+            "info",
+            "Confirm discovered assets and scope",
+            f"{len(result.subdomains)} hostname(s) were found in certificate-transparency data.",
+            "Reconcile hostnames with the approved asset inventory and rules of engagement "
+            "before any testing beyond these passive lookups.",
+        )
+
+    dns_types = {record_type.upper() for record_type in result.dns_records}
+    has_mail_records = bool(dns_types.intersection({"MX", "TXT"}))
+    if has_mail_records:
+        add(
+            "info",
+            "Review email-domain protections",
+            "Mail-routing or TXT records are present in the DNS results.",
+            "Confirm SPF, DKIM, and DMARC policy and monitoring with the mail-security owner; "
+            "validate any changes in a controlled rollout.",
+        )
+
+    if result.tech_fingerprint:
+        add(
+            "info",
+            "Review exposed service metadata",
+            f"Public HTTP metadata was collected for {len(result.tech_fingerprint)} host(s).",
+            "Check that banners and framework metadata disclose no information beyond policy, "
+            "and compare observed services with the approved baseline.",
+        )
+
+    review_checks = [check for check in result.security_posture if check["status"] == "review"]
+    if review_checks:
+        add(
+            "medium",
+            "Review passive security-posture checks",
+            f"{len(review_checks)} DNS, email, or HTTP posture check(s) need review.",
+            "Validate each item against organizational policy and asset context. "
+            "These configuration observations are not proof of exploitability.",
+        )
+
+    if not recommendations:
+        add(
+            "info",
+            "Confirm assessment scope and coverage",
+            "The available report data did not trigger a specific advisor rule.",
+            "Verify authorization, review which modules ran, and compare the report with "
+            "your asset inventory; no finding here is proof that an asset is secure.",
+        )
+
+    return recommendations
+
+
+def build_html_report(result: ReconResult) -> str:
+    """Build a self-contained, escaped HTML report for offline review."""
+    escape = lambda value: html.escape(str(value), quote=True)
+    rows = []
+
+    def add_section(title: str, content: str) -> None:
+        rows.append(f"<section><h2>{escape(title)}</h2>{content}</section>")
+
+    add_section(
+        "Assessment",
+        f"<p><strong>Target:</strong> {escape(result.target_domain)}</p>"
+        f"<p><strong>Generated:</strong> {escape(result.timestamp)}</p>"
+        + (f"<p><strong>Organization:</strong> {escape(result.company_name)}</p>" if result.company_name else ""),
+    )
+    advisor_cards = "".join(
+        "<article class='recommendation'>"
+        f"<span class='priority {escape(item['priority'])}'>{escape(item['priority'])}</span>"
+        f"<h3>{escape(item['title'])}</h3>"
+        f"<p>{escape(item['evidence'])}</p>"
+        f"<p><strong>Recommended action:</strong> {escape(item['action'])}</p>"
+        "</article>"
+        for item in result.advisor_recommendations
+    )
+    add_section(
+        "Local rules-based Red Team Advisor",
+        "<p>This transparent local advisor uses report evidence and defensive rules. "
+        "It does not contact an AI service, execute tests, or establish that a vulnerability exists.</p>"
+        + advisor_cards,
+    )
+    posture_rows = "".join(
+        "<tr>"
+        f"<td>{escape(check['status'])}</td>"
+        f"<td>{escape(check['title'])}</td>"
+        f"<td>{escape(check['evidence'])}</td>"
+        f"<td>{escape(check['recommendation'])}</td>"
+        "</tr>"
+        for check in result.security_posture
+    )
+    add_section(
+        "Passive security posture",
+        "<p>Public DNS policy records and already-collected HTTP response headers. "
+        "Review findings against the organization's configuration baseline.</p>"
+        + (f"<table><thead><tr><th>Status</th><th>Check</th><th>Evidence</th>"
+           f"<th>Suggested review</th></tr></thead><tbody>{posture_rows}</tbody></table>"
+           if posture_rows else "<p>No posture checks were enabled or applicable.</p>"),
+    )
+    add_section("WHOIS", f"<pre>{escape(json.dumps(result.whois, indent=2, default=str))}</pre>")
+    add_section("DNS records", f"<pre>{escape(json.dumps(result.dns_records, indent=2, default=str))}</pre>")
+    add_section(
+        f"Subdomains ({len(result.subdomains)})",
+        "<ul>" + "".join(f"<li>{escape(host)}</li>" for host in result.subdomains) + "</ul>"
+        if result.subdomains else "<p>No subdomains recorded.</p>",
+    )
+    add_section(
+        "Exposure lookups",
+        f"<pre>{escape(json.dumps(result.exposure_lookups, indent=2, default=str))}</pre>",
+    )
+    add_section(
+        "Notes",
+        "<ul>" + "".join(f"<li>{escape(note)}</li>" for note in result.notes) + "</ul>"
+        if result.notes else "<p>No notes recorded.</p>",
+    )
+    add_section(
+        "Complete report data",
+        f"<details><summary>Expand complete JSON data</summary>"
+        f"<pre>{escape(json.dumps(asdict(result), indent=2, default=str))}</pre></details>",
+    )
+    return (
+        "<!doctype html><html lang='en'><head><meta charset='utf-8'>"
+        "<meta name='viewport' content='width=device-width, initial-scale=1'>"
+        f"<title>RedOSINT report — {escape(result.target_domain)}</title>"
+        "<style>"
+        "body{margin:0;background:#f4f7fb;color:#17263a;font:16px/1.6 system-ui,sans-serif}"
+        "main{max-width:980px;margin:32px auto;padding:0 20px}"
+        "header,section,.recommendation{background:#fff;border:1px solid #dce5ef;border-radius:14px;"
+        "box-shadow:0 8px 26px #17365d0d;padding:22px;margin:16px 0}"
+        "h1,h2,h3{line-height:1.25}h1{overflow-wrap:anywhere}h2{font-size:1.25rem}"
+        ".recommendation{margin:12px 0;padding:16px}.priority{text-transform:uppercase;"
+        "font-size:.75rem;font-weight:700;color:#245a82}.priority.high{color:#a63434}"
+        ".priority.medium{color:#8b5a11}pre{white-space:pre-wrap;overflow-wrap:anywhere;"
+        "background:#f4f7fb;padding:14px;border-radius:8px}li{overflow-wrap:anywhere}"
+        "@media(max-width:600px){main{margin:14px auto;padding:0 12px}header,section{padding:16px}}"
+        "</style></head><body><main>"
+        f"<header><h1>RedOSINT report</h1><p>Passive assessment summary for {escape(result.target_domain)}</p></header>"
+        + "".join(rows)
+        + "</main></body></html>"
+    )
+
+
+def write_html_report(result: ReconResult, output_dir: Path) -> Path:
+    html_path = output_dir / f"{report_stem(result.target_domain)}_recon.html"
+    html_path.write_text(build_html_report(result), encoding="utf-8")
+    restrict_file_permissions(html_path)
+    print(f"[+] HTML report written: {html_path}")
+    return html_path
+
+
 def write_pdf_report(result: ReconResult, output_dir: Path):
     if not HAVE_REPORTLAB:
         print("[!] Skipping PDF export: reportlab not installed. "
-              "pip install reportlab --break-system-packages")
+              "Activate your virtual environment and run: python -m pip install reportlab")
         return
 
-    pdf_path = output_dir / f"{result.target_domain}_recon.pdf"
+    pdf_path = output_dir / f"{report_stem(result.target_domain)}_recon.pdf"
     styles = getSampleStyleSheet()
     mono_style = ParagraphStyle("Mono", parent=styles["Code"], fontSize=8, leading=10)
     body = styles["Normal"]
@@ -730,22 +1181,29 @@ def write_pdf_report(result: ReconResult, output_dir: Path):
 
     doc = SimpleDocTemplate(str(pdf_path), pagesize=letter)
     doc.build(story)
+    restrict_file_permissions(pdf_path)
     print(f"[+] PDF report written: {pdf_path}")
 
 
 def write_reports(result: ReconResult, output_dir: Path, make_pdf: bool = False):
-    output_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    stem = report_stem(result.target_domain)
+    result.security_posture = build_security_posture(result)
+    result.advisor_recommendations = build_advisor_recommendations(result)
 
-    json_path = output_dir / f"{result.target_domain}_recon.json"
+    json_path = output_dir / f"{stem}_recon.json"
     with open(json_path, "w") as f:
         json.dump(asdict(result), f, indent=2, default=str)
+    restrict_file_permissions(json_path)
     print(f"[+] JSON report written: {json_path}")
 
-    md_path = output_dir / f"{result.target_domain}_recon.md"
+    md_path = output_dir / f"{stem}_recon.md"
     with open(md_path, "w") as f:
         f.write(build_markdown(result))
+    restrict_file_permissions(md_path)
     print(f"[+] Markdown report written: {md_path}")
 
+    write_html_report(result, output_dir)
     write_flat_exports(result, output_dir)
 
     if make_pdf:
@@ -796,11 +1254,13 @@ def run_ip_recon(args) -> ReconResult:
         result.tech_fingerprint = fingerprint_hosts(hosts)
 
     out_dir = Path(args.output)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
     if ptrs:
-        (out_dir / "hosts.txt").write_text(
+        hosts_path = out_dir / "hosts.txt"
+        hosts_path.write_text(
             "\n".join(f"{ip}\t{h}" for h in ptrs) + "\n"
         )
+        restrict_file_permissions(hosts_path)
 
     return result
 
@@ -828,25 +1288,35 @@ def main():
     parser.add_argument("--typosquat", action="store_true", help="Generate lookalike domains and check which currently resolve")
     parser.add_argument("--fingerprint", action="store_true", help="Passive tech fingerprint (one GET per live host)")
     parser.add_argument("--internetdb", action="store_true", help="Free Shodan InternetDB lookup per resolved IP (no key needed)")
+    parser.add_argument(
+        "--security-posture",
+        action="store_true",
+        help="Review SPF, DMARC, CAA, and collected HTTP security headers",
+    )
     parser.add_argument("--github-search", action="store_true", help="Search public GitHub code for domain mentions")
-    parser.add_argument("--github-token", help="GitHub personal access token (raises search rate limits)")
-    parser.add_argument("--shodan-key", help="Your Shodan API key, for full host lookups")
-    parser.add_argument("--censys-id", help="Your Censys API ID")
-    parser.add_argument("--censys-secret", help="Your Censys API secret")
+    parser.add_argument("--github-token", default=os.environ.get("GITHUB_TOKEN"), help="GitHub token (prefer GITHUB_TOKEN env var)")
+    parser.add_argument("--shodan-key", default=os.environ.get("SHODAN_API_KEY"), help="Shodan API key (prefer SHODAN_API_KEY env var)")
+    parser.add_argument("--censys-id", default=os.environ.get("CENSYS_API_ID"), help="Censys API ID (prefer CENSYS_API_ID env var)")
+    parser.add_argument("--censys-secret", default=os.environ.get("CENSYS_API_SECRET"), help="Censys API secret (prefer CENSYS_API_SECRET env var)")
     parser.add_argument("--pdf", action="store_true", help="Also export the report as a PDF")
-    parser.add_argument("--all", action="store_true", help="Enable every optional module (wayback, typosquat, fingerprint, internetdb, github-search, pdf)")
+    parser.add_argument("--all", action="store_true", help="Enable every optional module (including security posture checks)")
 
     args = parser.parse_args()
     if not args.domain and not args.ip:
         parser.error("Provide either --domain or --ip")
-    if args.ip:
-        import ipaddress
+    if args.domain:
         try:
-            ipaddress.ip_address(args.ip.strip())
+            args.domain = normalize_domain(args.domain)
+        except ValueError as exc:
+            parser.error(str(exc))
+    if args.ip:
+        try:
+            args.ip = str(ipaddress.ip_address(args.ip.strip()))
         except ValueError:
             parser.error(f"--ip must be a valid IPv4 or IPv6 address, got: {args.ip!r}")
     if args.all:
-        args.wayback = args.typosquat = args.fingerprint = args.internetdb = args.github_search = args.pdf = True
+        args.wayback = args.typosquat = args.fingerprint = True
+        args.internetdb = args.github_search = args.pdf = args.security_posture = True
 
     print("=" * 70)
     print(" OSINT Recon Tool — Passive Reconnaissance")
@@ -873,7 +1343,9 @@ def main():
         time.sleep(0.3)
 
     if not args.skip_dns:
-        result.dns_records = run_dns_enum(args.domain)
+        result.dns_records = run_dns_enum(
+            args.domain, include_security_records=args.security_posture
+        )
         time.sleep(0.3)
 
     if not args.skip_subdomains:

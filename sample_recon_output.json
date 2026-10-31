@@ -406,6 +406,46 @@
   },
   "exposure_lookups": {},
   "github_code_hits": [],
+  "security_posture": [
+    {
+      "status": "observed",
+      "title": "SPF record observed",
+      "evidence": "A single SPF TXT record was returned; this check does not validate all includes or sender alignment.",
+      "recommendation": "Periodically review authorized senders, DNS lookup limits, and alignment with DMARC."
+    },
+    {
+      "status": "review",
+      "title": "Review HTTP security headers for example.com",
+      "evidence": "The collected response did not include: Strict-Transport-Security, Content-Security-Policy, X-Frame-Options or CSP frame-ancestors.",
+      "recommendation": "Compare the response with your security-header baseline; apply headers appropriate to the application and test compatibility before deployment."
+    }
+  ],
+  "advisor_recommendations": [
+    {
+      "priority": "medium",
+      "title": "Review resolving lookalike domains",
+      "evidence": "29 generated lookalike domain(s) resolved.",
+      "action": "Have the brand-protection or incident-response owner review ownership and possible impersonation; use registrar or hosting-provider reporting channels where appropriate."
+    },
+    {
+      "priority": "info",
+      "title": "Review email-domain protections",
+      "evidence": "Mail-routing or TXT records are present in the DNS results.",
+      "action": "Confirm SPF, DKIM, and DMARC policy and monitoring with the mail-security owner; validate any changes in a controlled rollout."
+    },
+    {
+      "priority": "info",
+      "title": "Review exposed service metadata",
+      "evidence": "Public HTTP metadata was collected for 1 host(s).",
+      "action": "Check that banners and framework metadata disclose no information beyond policy, and compare observed services with the approved baseline."
+    },
+    {
+      "priority": "medium",
+      "title": "Review passive security-posture checks",
+      "evidence": "1 DNS, email, or HTTP posture check(s) need review.",
+      "action": "Validate each item against organizational policy and asset context. These configuration observations are not proof of exploitability."
+    }
+  ],
   "notes": [
     "All data sourced from public records (WHOIS/DNS/CT logs/Wayback/GitHub search) and, where enabled, a single passive GET per live host. Email addresses are UNVERIFIED pattern guesses, not harvested data \u2014 confirm through authorized channels before use. This tool performs no port scanning, exploitation, or brute forcing; hosts.txt/subdomains.txt are provided to hand verified in-scope targets to a separately authorized active-testing stage."
   ]

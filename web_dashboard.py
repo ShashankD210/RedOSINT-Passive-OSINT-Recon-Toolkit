@@ -1,0 +1,251 @@
+#!/usr/bin/env python3
+"""Serve the local dashboard and its loopback-only passive scan endpoint."""
+
+import argparse
+import hmac
+import ipaddress
+import json
+import os
+import secrets
+import subprocess
+import sys
+import tempfile
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import osint_recon
+
+
+ROOT = Path(__file__).resolve().parent
+MAX_REQUEST_BYTES = 16 * 1024
+SCAN_TIMEOUT_SECONDS = 600
+
+
+def parse_target(value: str) -> tuple[str, str]:
+    """Return a validated (target type, normalized hostname/IP) pair."""
+    if not isinstance(value, str):
+        raise ValueError("Target must be a hostname, URL, or IP address.")
+    target = value.strip()
+    if not target:
+        raise ValueError("Enter a domain, URL, or IP address.")
+
+    if "://" in target:
+        try:
+            parsed = urlsplit(target)
+            if parsed.scheme.lower() not in ("http", "https") or not parsed.hostname:
+                raise ValueError
+            if parsed.username is not None or parsed.password is not None:
+                raise ValueError
+            port = parsed.port
+            if port is not None and port != (443 if parsed.scheme.lower() == "https" else 80):
+                raise ValueError
+            target = parsed.hostname
+        except ValueError as exc:
+            raise ValueError(
+                "Use a plain hostname/IP or an HTTP(S) URL without credentials, "
+                "or a nonstandard port."
+            ) from exc
+
+    try:
+        return "ip", str(ipaddress.ip_address(target.strip("[]")))
+    except ValueError:
+        return "domain", osint_recon.normalize_domain(target)
+
+
+def make_handler(token: str, output_dir: Path):
+    class DashboardHandler(BaseHTTPRequestHandler):
+        server_version = "RedOSINTLocal/1.0"
+        sys_version = ""
+        scan_lock = threading.Lock()
+
+        def log_message(self, format_string, *args):
+            print(f"[web] {self.client_address[0]} {format_string % args}")
+
+        def _send(self, status: int, body: bytes, content_type: str):
+            self.send_response(status)
+            self.send_header("Content-Type", content_type)
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'none'; script-src 'unsafe-inline'; "
+                "style-src 'unsafe-inline'; connect-src 'self'; "
+                "img-src data:; base-uri 'none'; frame-ancestors 'none'",
+            )
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _json(self, status: int, payload: dict):
+            self._send(
+                status,
+                json.dumps(payload).encode("utf-8"),
+                "application/json; charset=utf-8",
+            )
+
+        def _is_local_request(self) -> bool:
+            expected_host = f"127.0.0.1:{self.server.server_port}"
+            return (
+                self.client_address[0] in ("127.0.0.1", "::1")
+                and self.headers.get("Host", "").lower() == expected_host
+            )
+
+        def do_GET(self):
+            if not self._is_local_request():
+                self._json(403, {"error": "Local access only."})
+                return
+            if self.path not in ("/", "/osint_dashboard.html"):
+                self._json(404, {"error": "Not found."})
+                return
+            page = (ROOT / "osint_dashboard.html").read_text(encoding="utf-8")
+            token_script = f"<script>window.REDOSINT_LOCAL_TOKEN='{token}';</script>"
+            page = page.replace("</head>", f"{token_script}</head>", 1)
+            self._send(200, page.encode("utf-8"), "text/html; charset=utf-8")
+
+        def do_POST(self):
+            expected_origin = f"http://127.0.0.1:{self.server.server_port}"
+            if (
+                not self._is_local_request()
+                or self.headers.get("Origin") != expected_origin
+                or not hmac.compare_digest(
+                    self.headers.get("X-RedOSINT-Token", ""), token
+                )
+            ):
+                self._json(403, {"error": "Local dashboard authorization required."})
+                return
+            if self.path != "/api/scan":
+                self._json(404, {"error": "Not found."})
+                return
+            if self.headers.get_content_type() != "application/json":
+                self._json(415, {"error": "Content-Type must be application/json."})
+                return
+            try:
+                length = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                length = 0
+            if length < 1 or length > MAX_REQUEST_BYTES:
+                self._json(413, {"error": "Invalid request size."})
+                return
+            try:
+                payload = json.loads(self.rfile.read(length))
+                if not isinstance(payload, dict):
+                    raise ValueError
+                target_type, target = parse_target(payload.get("target", ""))
+                fingerprint = payload.get("fingerprint", False)
+                internetdb = payload.get("internetdb", False)
+                security_posture = payload.get("security_posture", False)
+                if (
+                    not isinstance(fingerprint, bool)
+                    or not isinstance(internetdb, bool)
+                    or not isinstance(security_posture, bool)
+                ):
+                    raise ValueError("Scan options must be boolean values.")
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                self._json(400, {"error": "Request body must be valid JSON."})
+                return
+            except (TypeError, ValueError) as exc:
+                self._json(400, {"error": str(exc) or "Invalid scan request."})
+                return
+
+            if not self.scan_lock.acquire(blocking=False):
+                self._json(409, {"error": "A dashboard scan is already running."})
+                return
+            try:
+                self._run_scan(
+                    target_type, target, fingerprint, internetdb, security_posture
+                )
+            finally:
+                self.scan_lock.release()
+
+        def _run_scan(
+            self,
+            target_type: str,
+            target: str,
+            fingerprint: bool,
+            internetdb: bool,
+            security_posture: bool,
+        ):
+            output_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            job_dir = Path(tempfile.mkdtemp(prefix="scan-", dir=output_dir))
+            command = [
+                sys.executable,
+                str(ROOT / "osint_recon.py"),
+                f"--{target_type}",
+                target,
+                "--output",
+                str(job_dir),
+            ]
+            if fingerprint:
+                command.append("--fingerprint")
+            if internetdb:
+                command.append("--internetdb")
+            if security_posture and target_type == "domain":
+                command.append("--security-posture")
+            try:
+                completed = subprocess.run(
+                    command,
+                    cwd=ROOT,
+                    env=os.environ.copy(),
+                    capture_output=True,
+                    text=True,
+                    timeout=SCAN_TIMEOUT_SECONDS,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                self._json(504, {"error": "Scan exceeded the 10-minute time limit."})
+                return
+            if completed.returncode != 0:
+                self._json(500, {"error": "The scan failed. Check the local server output."})
+                return
+
+            report_path = job_dir / f"{osint_recon.report_stem(target)}_recon.json"
+            try:
+                report = json.loads(report_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                self._json(500, {"error": "The scan completed but its report could not be read."})
+                return
+            self._json(200, {"report": report})
+
+        def do_OPTIONS(self):
+            self._json(405, {"error": "Method not allowed."})
+
+    return DashboardHandler
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host", default="127.0.0.1", help=argparse.SUPPRESS)
+    parser.add_argument("--port", type=int, default=8765, help="Local dashboard port")
+    parser.add_argument(
+        "--output",
+        default=str(Path.home() / ".local" / "share" / "redosint" / "reports"),
+        help="Directory for generated reports",
+    )
+    args = parser.parse_args()
+    if args.host != "127.0.0.1":
+        parser.error("The dashboard server can only bind to 127.0.0.1.")
+    if not 0 < args.port < 65536:
+        parser.error("--port must be between 1 and 65535.")
+
+    output_dir = Path(args.output).expanduser().resolve()
+    token = secrets.token_urlsafe(32)
+    server = ThreadingHTTPServer(
+        (args.host, args.port), make_handler(token, output_dir)
+    )
+    server.daemon_threads = True
+    print(f"Dashboard: http://127.0.0.1:{server.server_port}/")
+    print(f"Reports:   {output_dir}")
+    print("Press Ctrl-C to stop the local dashboard.")
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping local dashboard.")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

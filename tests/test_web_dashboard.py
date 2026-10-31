@@ -1,0 +1,144 @@
+import json
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from unittest.mock import patch
+
+import osint_recon
+import web_dashboard
+
+
+class TargetParsingTests(unittest.TestCase):
+    def test_accepts_domain_url_and_ip_targets(self):
+        self.assertEqual(web_dashboard.parse_target(" EXAMPLE.com. "), ("domain", "example.com"))
+        self.assertEqual(
+            web_dashboard.parse_target("https://Exämple.com/path"),
+            ("domain", "xn--exmple-cua.com"),
+        )
+        self.assertEqual(
+            web_dashboard.parse_target("https://example.com/path?token=not-sent#section"),
+            ("domain", "example.com"),
+        )
+        self.assertEqual(web_dashboard.parse_target("8.8.8.8"), ("ip", "8.8.8.8"))
+        self.assertEqual(
+            web_dashboard.parse_target("https://[2001:4860:4860::8888]/"),
+            ("ip", "2001:4860:4860::8888"),
+        )
+
+    def test_rejects_unsafe_urls_and_malformed_targets(self):
+        for value in (
+            "",
+            "../example.com",
+            "https://user:password@example.com/",
+            "https://example.com:8443/",
+            "ftp://example.com/",
+            "example.com/path",
+        ):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                web_dashboard.parse_target(value)
+
+
+class LocalDashboardTests(unittest.TestCase):
+    def setUp(self):
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.output_dir = Path(self.temp_dir.name) / "reports"
+        self.token = "test-local-token"
+        self.server = ThreadingHTTPServer(
+            ("127.0.0.1", 0),
+            web_dashboard.make_handler(self.token, self.output_dir),
+        )
+        self.server.daemon_threads = True
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.origin = f"http://127.0.0.1:{self.server.server_port}"
+
+    def tearDown(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()
+        self.temp_dir.cleanup()
+
+    def request(self, path, payload=None, headers=None):
+        data = None if payload is None else json.dumps(payload).encode()
+        request = urllib.request.Request(
+            self.origin + path,
+            data=data,
+            headers=headers or {},
+            method="GET" if data is None else "POST",
+        )
+        return urllib.request.urlopen(request)
+
+    def test_serves_dashboard_with_local_security_headers_and_token(self):
+        with self.request("/") as response:
+            page = response.read().decode()
+            self.assertIn(f"window.REDOSINT_LOCAL_TOKEN='{self.token}'", page)
+            self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
+            self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
+
+    def test_rejects_scan_without_same_origin_authorization(self):
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request(
+                "/api/scan",
+                {"target": "example.com"},
+                {"Content-Type": "application/json", "Origin": "https://attacker.test"},
+            )
+        self.assertEqual(error.exception.code, 403)
+
+    def test_authorized_request_runs_existing_cli_and_returns_report(self):
+        def fake_run(command, **kwargs):
+            output_index = command.index("--output") + 1
+            target_index = command.index("--domain") + 1
+            report = osint_recon.ReconResult(target_domain=command[target_index])
+            report_path = Path(command[output_index]) / (
+                f"{osint_recon.report_stem(report.target_domain)}_recon.json"
+            )
+            report_path.write_text(json.dumps(osint_recon.asdict(report)))
+            return type("Completed", (), {"returncode": 0})()
+
+        headers = {
+            "Content-Type": "application/json",
+            "Origin": self.origin,
+            "X-RedOSINT-Token": self.token,
+        }
+        with patch.object(web_dashboard.subprocess, "run", side_effect=fake_run) as run:
+            with self.request(
+                "/api/scan",
+                {
+                    "target": "https://Example.com/path",
+                    "fingerprint": True,
+                    "security_posture": True,
+                },
+                headers,
+            ) as response:
+                body = json.loads(response.read())
+
+        self.assertEqual(body["report"]["target_domain"], "example.com")
+        command = run.call_args.args[0]
+        self.assertIn("--domain", command)
+        self.assertIn("example.com", command)
+        self.assertIn("--fingerprint", command)
+        self.assertIn("--security-posture", command)
+        self.assertTrue(run.call_args.kwargs["capture_output"])
+        self.assertTrue(run.call_args.kwargs["timeout"] <= web_dashboard.SCAN_TIMEOUT_SECONDS)
+
+    def test_rejects_non_boolean_security_posture_option(self):
+        headers = {
+            "Content-Type": "application/json",
+            "Origin": self.origin,
+            "X-RedOSINT-Token": self.token,
+        }
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request(
+                "/api/scan",
+                {"target": "example.com", "security_posture": "true"},
+                headers,
+            )
+        self.assertEqual(error.exception.code, 400)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,9 +6,10 @@ A passive, **read-only** OSINT reconnaissance toolkit for authorized red team en
 
 | File | Purpose |
 |---|---|
-| `osint_recon.py` | The recon engine. CLI tool. Accepts a `--domain` **or** an `--ip`. Outputs JSON + Markdown (+ optional PDF) reports. |
-| `osint_dashboard.html` | A self-contained, offline HTML dashboard with 11 tabs. Drag-and-drop a `*_recon.json` in, or click "Open a sample dossier". |
-| `sample_recon_output.json` | Example report — use it to try the dashboard without running the tool. |
+| `osint_recon.py` | The recon engine. CLI tool. Accepts a `--domain` **or** an `--ip`. Outputs JSON, HTML, and Markdown (+ optional PDF) reports. |
+| `osint_dashboard.html` | An HTML dashboard with local scan controls and report viewing when served by `web_dashboard.py`. |
+| `web_dashboard.py` | Loopback-only local web server for starting passive domain/URL/IP scans from the dashboard. |
+| `sample_recon_output.json` | Example JSON report for reviewing the report schema. |
 | `view_dashboard.sh` | One-shot helper: runs a recon, then opens the dashboard with the freshest report. |
 | `requirements.txt` | Python dependencies. |
 | `README.md` | This file. |
@@ -19,8 +20,10 @@ A passive, **read-only** OSINT reconnaissance toolkit for authorized red team en
 # Optional: only needed for view_dashboard.sh auto-open
 sudo apt install -y xdg-utils
 
-# Python dependencies
-pip install -r requirements.txt --break-system-packages
+# Python dependencies (isolated from system Python)
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
 Required Python packages: `dnspython`, `requests`, `python-whois`, `reportlab` (PDF export is optional; the tool still works without it).
@@ -40,6 +43,12 @@ By default this runs the **core** modules:
 4. Subdomain → IP resolution + `hosts.txt` export
 5. Email pattern generator (generic patterns + sample addresses if you pass `--names`)
 6. Search-dork generator (Google / GitHub / LinkedIn / Pastebin / StackOverflow — for manual review, not auto-executed)
+
+Enable selected passive email and certificate policy checks with
+`--security-posture`. It queries SPF using the existing TXT lookup, and adds
+DMARC and CAA DNS lookups; with `--fingerprint`, it also reviews selected HTTP
+security headers already captured by that request. These are configuration
+observations, not vulnerability tests or proof of exploitability.
 
 ### Scan an IP address
 
@@ -62,6 +71,32 @@ The `--ip` mode is intentionally lighter: it runs **reverse DNS (PTR)**, **Shoda
 ./view_dashboard.sh --report ./recon_out/example/example.com_recon.json
 ```
 
+### Scan from the web dashboard
+
+Start the local-only dashboard server:
+
+```bash
+python3 web_dashboard.py
+```
+
+Open the printed `http://127.0.0.1:8765/` address, then enter an authorized
+domain, HTTP(S) URL, or IP address. URL input is reduced to its hostname; paths
+and queries are not fetched. Domain scans run the same passive core modules as
+the CLI. IP scans run reverse DNS. Optional checkboxes enable a public-host
+HTTP fingerprint or Shodan InternetDB lookup. Fingerprinting is restricted to
+public IPs, does not follow redirects, and reads at most 1 MB.
+The DNS and HTTP security-posture option is enabled by default for domain scans;
+it adds DMARC and CAA queries, while HTTP header checks require enabling the
+separate fingerprint option. IP scans do not query domain DNS policy records.
+
+The server binds only to `127.0.0.1`, requires same-origin authorization for
+scan requests, and does not expose a public API or accept API credentials from
+the browser. Provider credentials configured in the environment are inherited
+by the local scan process. Reports are saved under
+`~/.local/share/redosint/reports` by default; use `--output DIR` to choose a
+different local directory. Keep the server running only while using the
+dashboard and stop it with Ctrl-C.
+
 ## 3. All CLI flags
 
 | Flag | What it does |
@@ -79,12 +114,13 @@ The `--ip` mode is intentionally lighter: it runs **reverse DNS (PTR)**, **Shoda
 | `--typosquat` | Generate lookalike domains and check which currently resolve. |
 | `--fingerprint` | Passive tech fingerprint (one HTTP GET per live host). |
 | `--internetdb` | Shodan InternetDB lookup per IP (free, no key). |
+| `--security-posture` | Review SPF, DMARC, CAA, and collected HTTP security headers. |
 | `--github-search` | Search public GitHub code for the domain / company. |
-| `--github-token TOKEN` | Optional GitHub token to raise search rate limits. |
-| `--shodan-key KEY` | Your Shodan API key for full host lookups. |
-| `--censys-id ID` / `--censys-secret SECRET` | Your Censys credentials. |
+| `--github-token TOKEN` | Optional GitHub token to raise search rate limits. Prefer `GITHUB_TOKEN` in the environment. |
+| `--shodan-key KEY` | Your Shodan API key for full host lookups. Prefer `SHODAN_API_KEY` in the environment. |
+| `--censys-id ID` / `--censys-secret SECRET` | Your Censys credentials. Prefer `CENSYS_API_ID` and `CENSYS_API_SECRET` in the environment. |
 | `--pdf` | Also export a PDF report (requires `reportlab`). |
-| `--all` | Enable every optional module at once. |
+| `--all` | Enable every optional module at once, including security posture checks. |
 
 ### Exit codes
 
@@ -101,7 +137,8 @@ All written to `--output DIR` (created automatically):
 
 | File | What it is |
 |---|---|
-| `<target>_recon.json` | Full structured report — what the dashboard reads. |
+| `<target>_recon.json` | Full structured report returned to the dashboard and available for external review. |
+| `<target>_recon.html` | Standalone, offline-friendly HTML report with local advisor recommendations and complete report data. |
 | `<target>_recon.md` | Human-readable report. |
 | `hosts.txt` | `hostname<TAB>ip[,ip...]` list for handing off to a separately authorized active-testing stage. |
 | `subdomains.txt` | All discovered subdomains. |
@@ -109,6 +146,12 @@ All written to `--output DIR` (created automatically):
 | `resolving_typosquats.txt` | Only emitted with `--typosquat`; lists lookalike domains that resolve. |
 | `emails.txt` | Only emitted with `--names`; flat list of candidate addresses. |
 | `<target>_recon.pdf` | Only emitted with `--pdf`. |
+
+On POSIX systems, generated report and export files are restricted to the
+current user (`0600`); newly created output directories use `0700`. Existing
+output-directory permissions are not changed. Reports can contain sensitive
+reconnaissance data, so keep the output directory in an approved, access-
+restricted location and apply your organization's retention policy.
 
 ### JSON schema
 
@@ -120,7 +163,7 @@ Every report contains these top-level fields (all may be empty lists / dicts / `
 | `company_name` | string\|null | From `--company`. |
 | `timestamp` | string | UTC ISO 8601. |
 | `whois` | dict | Public WHOIS. `{"error": "..."}` if lookup failed or no record. |
-| `dns_records` | dict | Keyed by record type (A / AAAA / MX / NS / TXT / SOA / CNAME / PTR). |
+| `dns_records` | dict | Keyed by record type (A / AAAA / MX / NS / TXT / SOA / CNAME / PTR); may include `lookup_errors` when a DNS query fails. |
 | `subdomains` | list[str] | From crt.sh CT logs. |
 | `resolved_hosts` | dict[str, list[str]] | `subdomain → [ips]`. |
 | `email_patterns` | list[str] | Generic pattern strings. **Unverified guesses.** |
@@ -131,31 +174,39 @@ Every report contains these top-level fields (all may be empty lists / dicts / `
 | `tech_fingerprint` | dict[str, dict] | Each host: `{url, status_code, server, powered_by, generator, title, headers_of_interest}`. |
 | `exposure_lookups` | dict[str, dict] | `ip → {internetdb|shodan|censys: {...}}` from already-collected third-party indices. |
 | `github_code_hits` | list[dict] | Public code search results. `{query, error}` if a query failed. |
+| `security_posture` | list[dict] | Passive SPF / DMARC / CAA and collected HTTP-header observations. Each item has `status`, `title`, `evidence`, and `recommendation`; empty when no check was applicable. |
+| `advisor_recommendations` | list[dict] | Local rules-based defensive suggestions derived from report evidence; does not contact an AI service. |
 | `notes` | list[str] | Caveats, errors, and run-mode info. |
 
 ## 5. The dashboard
 
-Open `osint_dashboard.html` in any modern browser — no server, no network calls, all data stays local.
+Run `python3 web_dashboard.py` and open its loopback URL to scan and view
+reports. The dashboard no longer accepts report uploads or loads a bundled
+sample dossier. Generated JSON and standalone HTML reports can be opened
+separately for review; scan lookups use public data sources and reports stay
+on the local machine.
 
-**11 tabs (rail on the left):**
+**13 tabs (rail on the left):**
 
-WHOIS · DNS Records · Subdomains · Wayback URLs · Typosquats · Tech Fingerprint · Exposure Lookups · GitHub Hits · Email Patterns · Search Dorks · Notes
+Rules-based Red Team Advisor · Security Posture · WHOIS · DNS Records · Subdomains · Wayback URLs · Typosquats · Tech Fingerprint · Exposure Lookups · GitHub Hits · Email Patterns · Search Dorks · Notes
 
 **Behavior:**
 
-- Drop any `*_recon.json` onto the page, or click "Choose file".
-- Click "Open a sample dossier" to preview the layout without a real report.
+- Start scans from the local dashboard scan form.
+- Reports can be opened separately as JSON or standalone HTML; imported
+  report files are not loaded into the dashboard session.
 - Each tab's rail shows a live count of items.
 - Empty / missing data shows a contextual empty-state message — no broken tabs.
 - Email Patterns and Dorks rows have a "copy" button to copy to clipboard.
-- "Load different file" button (top-right of the dossier) returns to the empty state.
+- "Start another scan" returns to the scan form.
 
 ## 6. Project layout
 
 ```
 RedOSINT/
 ├── osint_recon.py          # CLI recon engine
-├── osint_dashboard.html    # Static HTML report viewer (11 tabs)
+├── osint_dashboard.html    # Static HTML report viewer (13 tabs)
+├── web_dashboard.py        # Loopback-only dashboard scan server
 ├── sample_recon_output.json
 ├── view_dashboard.sh       # Run recon + open dashboard helper
 ├── requirements.txt
@@ -172,6 +223,17 @@ This tool is for **authorized testing only**. Before running it:
 4. `--github-search` is rate-limited without a token; a 401/429 from GitHub is not a tool bug — supply `--github-token`.
 5. `--wayback` queries `web.archive.org`; transient timeouts are normal — re-run later. Errors are captured in the JSON and shown in the dashboard as a friendly message.
 6. `--internetdb` queries Shodan's free endpoint; IPs with no indexed data return `{"found": false}` — that's an API response, not a tool error.
+7. Domain inputs are normalized and validated before lookup. Fingerprinting
+   refuses hosts resolving to non-public IP addresses, does not follow redirects,
+   and reads at most 1 MB of response content. Network egress controls remain
+   recommended where DNS rebinding or untrusted local networks are in scope.
+8. Configure provider credentials through the environment or an approved secret
+   manager instead of command-line arguments; command-line values may be exposed
+   in shell history or process listings.
+9. The dashboard's Red Team Advisor uses transparent, local defensive rules; it
+   is not a generative AI model and sends no report data to an AI service.
+   Recommendations are leads for authorized human review, not confirmed
+   vulnerabilities or instructions to test out-of-scope systems.
 
 ## 8. Troubleshooting
 
@@ -182,8 +244,8 @@ This tool is for **authorized testing only**. Before running it:
 | `Filesystem error: ...` (exit 2) | Output path unwritable or domain name too long for a filename. Pick a different `--output` or shorter target. |
 | `Wayback Machine query failed: timed out` | `web.archive.org` unreachable. Re-run, or skip with `--skip-wayback` (no such flag — just omit `--wayback`). |
 | `GitHub code search requires authentication` | Pass `--github-token YOUR_PAT` (no special scopes needed for public code search). |
-| `Skipping PDF export: reportlab not installed` | `pip install reportlab --break-system-packages`, or just omit `--pdf`. |
-| `python-whois not installed` | `pip install python-whois --break-system-packages`. |
-| `dnspython not installed` | `pip install dnspython --break-system-packages`. |
+| `Skipping PDF export: reportlab not installed` | Activate `.venv` and run `python -m pip install reportlab`, or omit `--pdf`. |
+| `python-whois not installed` | Activate `.venv` and run `python -m pip install python-whois`. |
+| `dnspython not installed` | Activate `.venv` and run `python -m pip install dnspython`. |
 | All WHOIS fields are `null` | You probably hit a TLD whose WHOIS server is rate-limiting or down. The tool returns `{"error": "no WHOIS record found..."}` in that case. |
 | Dashboard tab shows "No data" empty state | That module wasn't enabled when you ran the recon. Re-run with the relevant flag (`--wayback`, `--fingerprint`, etc.). |

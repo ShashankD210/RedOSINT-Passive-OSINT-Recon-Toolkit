@@ -5,22 +5,32 @@
 <title>OSINT Recon Dossier</title>
 <style>
   :root {
-    --bg: #10151C;
-    --panel: #161D27;
-    --panel-raised: #1B232F;
-    --text: #E7E2D3;
-    --muted: #8B93A0;
-    --accent: #4FA3A0;
-    --amber: #D9A441;
-    --line: #2A323F;
+    color-scheme: light;
+    --bg: #f3f6fb;
+    --panel: rgba(255, 255, 255, 0.9);
+    --panel-raised: #eaf1f8;
+    --text: #1b2b40;
+    --muted: #60738b;
+    --accent: #087f8c;
+    --amber: #925b0a;
+    --line: rgba(47, 76, 110, 0.15);
+    --glow: rgba(8, 127, 140, 0.12);
+    --shadow: 0 24px 70px rgba(31, 57, 86, 0.12);
   }
   * { box-sizing: border-box; }
   html, body {
-    margin: 0; padding: 0; height: 100%;
-    background: var(--bg);
+    margin: 0; padding: 0; min-height: 100%;
+    background:
+      radial-gradient(ellipse at 12% 0%, rgba(93, 177, 190, 0.15), transparent 38%),
+      radial-gradient(ellipse at 100% 100%, rgba(130, 165, 211, 0.14), transparent 38%),
+      var(--bg);
     color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
   }
+  body { height: 100vh; height: 100dvh; overflow: hidden; }
+  button, input { font: inherit; }
+  button { -webkit-tap-highlight-color: transparent; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
   .mono {
     font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
   }
@@ -29,76 +39,73 @@
     font-weight: 600;
     margin: 0;
   }
-  #app { display: flex; height: 100vh; min-height: 560px; }
+  #app { display: flex; height: 100%; min-height: 0; }
 
-  /* ---------- Empty state ---------- */
+  /* ---------- Scan intake ---------- */
   #empty-state {
     flex: 1; display: flex; align-items: center; justify-content: center;
-    flex-direction: column; gap: 18px; padding: 40px;
+    flex-direction: column; gap: 18px; padding: 32px 20px;
+    overflow-y: auto;
   }
   #empty-state.hidden { display: none; }
-  .drop-zone {
+  .scan-panel {
     width: min(520px, 90vw);
-    border: 1px dashed var(--line);
-    border-radius: 4px;
-    padding: 48px 32px;
-    text-align: center;
-    background: var(--panel);
-    transition: border-color 0.15s ease, background 0.15s ease;
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: linear-gradient(145deg, #fff, #f8fbff);
+    box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,0.035);
   }
-  .drop-zone.drag-over {
-    border-color: var(--accent);
-    background: var(--panel-raised);
+  .scan-panel h2 { font-size: 21px; margin-bottom: 8px; letter-spacing: -0.025em; }
+  .scan-panel p { color: var(--muted); font-size: 13px; line-height: 1.5; margin: 0 0 14px; }
+  .scan-panel input[type="text"] {
+    width: 100%; padding: 11px 12px; margin-bottom: 12px;
+    border: 1px solid var(--line); border-radius: 10px;
+    background: #fff; color: var(--text); font: inherit;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
   }
-  .drop-zone h1 { font-size: 26px; color: var(--text); margin-bottom: 10px; }
-  .drop-zone p { color: var(--muted); font-size: 14px; line-height: 1.6; margin: 0 0 20px; }
-  .drop-zone .stamp {
-    color: var(--accent); font-size: 12px; letter-spacing: 0.04em;
-    margin-bottom: 14px; font-family: ui-monospace, monospace;
+  .scan-panel input[type="text"]:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--glow); outline: none; }
+  .scan-options { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 14px; color: var(--muted); font-size: 12px; }
+  .scan-options label { display: inline-flex; align-items: center; gap: 6px; }
+  .scan-btn {
+    background: linear-gradient(135deg, #0d929b, #087f8c); border: 0; color: #fff;
+    padding: 11px 20px; border-radius: 10px; font-weight: 700; cursor: pointer;
+    box-shadow: 0 7px 22px rgba(67, 200, 187, 0.18);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
   }
-  #file-input { display: none; }
-  .pick-btn {
-    background: transparent;
-    border: 1px solid var(--accent);
-    color: var(--accent);
-    padding: 10px 22px;
-    border-radius: 3px;
-    font-size: 14px;
-    cursor: pointer;
-    font-family: inherit;
-  }
-  .pick-btn:hover { background: rgba(79, 163, 160, 0.12); }
-  .sample-note { font-size: 12px; color: var(--muted); margin-top: 10px; }
-  .sample-note button {
-    background: none; border: none; color: var(--accent);
-    text-decoration: underline; cursor: pointer; font-size: 12px; padding: 0;
-    font-family: inherit;
-  }
+  .scan-btn:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 10px 28px rgba(67, 200, 187, 0.28); }
+  .scan-btn:disabled { opacity: 0.55; cursor: wait; }
+  #scan-status { min-height: 1.4em; margin: 12px 0 0; color: var(--muted); font-size: 12px; }
 
   /* ---------- Loaded dossier layout ---------- */
-  #dossier { display: none; flex: 1; min-height: 0; }
+  #dossier { display: none; flex: 1; min-width: 0; min-height: 0; }
   #dossier.active { display: flex; }
 
   #rail {
-    width: 210px; flex-shrink: 0;
-    background: var(--panel);
+    width: 228px; flex-shrink: 0;
+    background: rgba(250, 252, 255, 0.88);
     border-right: 1px solid var(--line);
-    padding: 24px 0;
+    padding: 22px 10px;
     overflow-y: auto;
+    scrollbar-gutter: stable;
   }
   .rail-item {
     display: flex; align-items: center; gap: 10px;
-    padding: 10px 22px;
+    padding: 11px 13px;
     color: var(--muted);
-    font-size: 14px;
+    font-size: 13px;
     cursor: pointer;
-    border-left: 2px solid transparent;
+    border: 1px solid transparent;
+    border-radius: 9px;
+    margin: 2px 0;
+    transition: color 0.16s ease, background 0.16s ease, border-color 0.16s ease;
   }
-  .rail-item:hover { color: var(--text); }
+  .rail-item:hover { color: var(--text); background: rgba(255,255,255,0.035); }
   .rail-item.active {
     color: var(--text);
-    border-left-color: var(--accent);
-    background: var(--panel-raised);
+    border-color: rgba(8, 127, 140, 0.18);
+    background: linear-gradient(100deg, rgba(8,127,140,0.11), rgba(8,127,140,0.025));
+    box-shadow: inset 2px 0 0 var(--accent);
   }
   .rail-tick { color: var(--accent); font-family: ui-monospace, monospace; font-size: 13px; width: 14px; }
   .rail-count {
@@ -106,21 +113,22 @@
     font-family: ui-monospace, monospace;
   }
 
-  #main { flex: 1; min-width: 0; overflow-y: auto; padding: 36px 44px 60px; }
+  #main { flex: 1; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scrollbar-gutter: stable; padding: clamp(22px, 4vw, 48px) clamp(20px, 5vw, 64px) 64px; }
 
-  .case-header { border-bottom: 1px solid var(--line); padding-bottom: 20px; margin-bottom: 28px; }
+  .case-header { border-bottom: 1px solid var(--line); padding-bottom: 24px; margin-bottom: 30px; }
   .case-header .stamp { font-size: 12px; color: var(--accent); font-family: ui-monospace, monospace; letter-spacing: 0.04em; margin-bottom: 8px; }
-  .case-header h1 { font-size: 32px; }
+  .case-header h1 { font-size: clamp(28px, 4vw, 38px); letter-spacing: -0.04em; overflow-wrap: anywhere; }
   .case-header .meta { color: var(--muted); font-size: 13px; margin-top: 6px; }
   .new-file-btn {
     float: right; background: none; border: 1px solid var(--line); color: var(--muted);
-    padding: 6px 14px; border-radius: 3px; font-size: 12px; cursor: pointer; font-family: inherit;
+    padding: 8px 14px; border-radius: 9px; font-size: 12px; cursor: pointer; font-family: inherit;
+    transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease;
   }
-  .new-file-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .new-file-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--glow); }
 
   .section { display: none; }
   .section.active { display: block; }
-  .section h2 { font-size: 20px; margin-bottom: 16px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .section h2 { font-size: 21px; margin-bottom: 18px; padding-bottom: 12px; border-bottom: 1px solid var(--line); letter-spacing: -0.02em; }
 
   .kv-table { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
   .kv-table tr { border-bottom: 1px solid var(--line); }
@@ -139,22 +147,22 @@
 
   .sub-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
   .sub-item {
-    background: var(--panel); border: 1px solid var(--line); border-radius: 3px;
-    padding: 9px 12px; font-size: 13px; word-break: break-all;
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(246, 249, 253, 0.92)); border: 1px solid var(--line); border-radius: 10px;
+    padding: 11px 13px; font-size: 13px; word-break: break-all;
   }
 
   .flag-banner {
     background: rgba(217, 164, 65, 0.1);
     border: 1px solid rgba(217, 164, 65, 0.35);
     color: var(--amber);
-    padding: 12px 16px; border-radius: 3px; font-size: 13px;
+    padding: 13px 16px; border-radius: 10px; font-size: 13px;
     margin-bottom: 20px; line-height: 1.5;
   }
 
   .pattern-list, .dork-list { list-style: none; margin: 0 0 24px; padding: 0; }
   .pattern-list li, .dork-list li {
     padding: 8px 12px; margin-bottom: 6px;
-    background: var(--panel); border: 1px solid var(--line); border-radius: 3px;
+    background: rgba(255, 255, 255, 0.8); border: 1px solid var(--line); border-radius: 9px;
     font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
   }
   .copy-btn {
@@ -167,9 +175,62 @@
   .dork-cat:first-child { margin-top: 0; }
 
   .notes-list { padding-left: 18px; color: var(--muted); font-size: 13.5px; line-height: 1.7; }
+  .advisor-intro {
+    padding: 16px 18px; margin-bottom: 18px; border: 1px solid rgba(8, 127, 140, 0.18);
+    border-radius: 12px; background: linear-gradient(120deg, rgba(8,127,140,0.08), rgba(255,255,255,0.8));
+    color: var(--muted); font-size: 13px; line-height: 1.6;
+  }
+  .advisor-card {
+    padding: 20px; margin: 12px 0; border: 1px solid var(--line); border-radius: 13px;
+    background: linear-gradient(145deg, #fff, #f9fbfe);
+    box-shadow: 0 8px 26px rgba(31, 57, 86, 0.055);
+  }
+  .advisor-card h3 { margin: 9px 0; font-size: 17px; color: var(--text); }
+  .advisor-card p { margin: 7px 0; color: var(--muted); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+  .advisor-priority {
+    display: inline-flex; padding: 4px 9px; border-radius: 999px;
+    background: #e8f1f8; color: #38536e; font-size: 10px; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase;
+  }
+  .advisor-priority.high { background: #fff0ef; color: #a43d35; }
+  .advisor-priority.medium { background: #fff5e3; color: #8a5a10; }
+  .advisor-priority.review { background: #fff5e3; color: #8a5a10; }
+  .advisor-priority.info { background: #e7f5f3; color: #087f72; }
 
-  ::-webkit-scrollbar { width: 8px; }
-  ::-webkit-scrollbar-thumb { background: var(--line); border-radius: 4px; }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(137, 165, 192, 0.28); border: 3px solid transparent; border-radius: 999px; background-clip: padding-box; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(137, 165, 192, 0.48); background-clip: padding-box; }
+  @media (max-width: 760px) {
+    body { height: auto; min-height: 100%; overflow: auto; }
+    #app { height: auto; min-height: 100vh; min-height: 100svh; }
+    #empty-state { min-height: 100vh; min-height: 100svh; justify-content: center; padding: 24px 16px; }
+    #dossier.active { min-height: 100vh; min-height: 100svh; flex-direction: column; }
+    #rail {
+      position: sticky; top: 0; z-index: 5;
+      display: flex; width: 100%; flex: 0 0 auto; gap: 4px;
+      padding: 9px 12px; overflow-x: auto; overflow-y: hidden;
+      border-right: 0; border-bottom: 1px solid var(--line);
+      background: rgba(248, 251, 255, 0.94); backdrop-filter: blur(16px);
+      scrollbar-width: thin;
+    }
+    .rail-item { flex: 0 0 auto; padding: 9px 11px; margin: 0; white-space: nowrap; }
+    #main { overflow: visible; padding: 22px 18px 48px; }
+    .case-header { padding-bottom: 18px; margin-bottom: 22px; }
+    .case-header h1 { padding-right: 4px; }
+    .kv-table td { overflow-wrap: anywhere; }
+    .kv-table td:first-child { width: 34%; padding-right: 12px; }
+  }
+  @media (max-width: 420px) {
+    .scan-panel { padding: 20px 17px; }
+    .scan-options { flex-direction: column; gap: 10px; }
+    .new-file-btn { float: none; margin-bottom: 18px; }
+    .case-header .stamp { clear: both; }
+    .record-list li { align-items: flex-start; flex-direction: column; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+  }
 </style>
 </head>
 <body>
@@ -177,14 +238,18 @@
 <div id="app">
 
   <div id="empty-state">
-    <div class="drop-zone" id="drop-zone">
-      <div class="stamp">CASE FILE — AWAITING INTAKE</div>
-      <h1>Load a recon report</h1>
-      <p>Drop the <span class="mono">*_recon.json</span> file produced by<br>the OSINT recon script, or browse for it.</p>
-      <button class="pick-btn" id="pick-btn">Choose file</button>
-      <input type="file" id="file-input" accept="application/json">
-      <div class="sample-note">No file handy? <button id="load-sample">Open a sample dossier</button></div>
-    </div>
+    <form class="scan-panel" id="scan-form">
+      <h2>Start a passive scan</h2>
+      <p>Enter an authorized domain, HTTP(S) URL, or IP address. URLs are scanned at hostname level; paths and queries are not fetched. Scans run locally and use public data sources.</p>
+      <input id="scan-target" type="text" autocomplete="url" placeholder="example.com, https://example.com, or 8.8.8.8" aria-label="Domain, URL, or IP address" required>
+      <div class="scan-options">
+        <label><input id="scan-security-posture" type="checkbox" checked> Domain DNS security posture (HTTP checks need fingerprint)</label>
+        <label><input id="scan-fingerprint" type="checkbox"> Public-host HTTP fingerprint</label>
+        <label><input id="scan-internetdb" type="checkbox"> Shodan InternetDB lookup</label>
+      </div>
+      <button class="scan-btn" id="scan-button" type="submit">Scan target</button>
+      <p id="scan-status" role="status" aria-live="polite">Scans run locally and query public data sources only.</p>
+    </form>
   </div>
 
   <div id="dossier">
@@ -197,6 +262,8 @@
 <script>
 (function () {
   const SECTIONS = [
+    { id: "advisor", label: "Rules-based Red Team Advisor" },
+    { id: "security", label: "Security Posture" },
     { id: "whois", label: "WHOIS" },
     { id: "dns", label: "DNS Records" },
     { id: "subdomains", label: "Subdomains" },
@@ -217,43 +284,50 @@
   const dossier = document.getElementById("dossier");
   const rail = document.getElementById("rail");
   const main = document.getElementById("main");
-  const dropZone = document.getElementById("drop-zone");
-  const fileInput = document.getElementById("file-input");
+  const scanForm = document.getElementById("scan-form");
+  const scanButton = document.getElementById("scan-button");
+  const scanStatus = document.getElementById("scan-status");
+  const localToken = window.REDOSINT_LOCAL_TOKEN;
 
-  document.getElementById("pick-btn").addEventListener("click", () => fileInput.click());
-  fileInput.addEventListener("change", (e) => {
-    if (e.target.files[0]) readFile(e.target.files[0]);
-  });
-
-  ["dragenter", "dragover"].forEach(evt =>
-    dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.add("drag-over"); })
-  );
-  ["dragleave", "drop"].forEach(evt =>
-    dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.remove("drag-over"); })
-  );
-  dropZone.addEventListener("drop", (e) => {
-    const file = e.dataTransfer.files[0];
-    if (file) readFile(file);
-  });
-
-  document.getElementById("load-sample").addEventListener("click", () => {
-    loadDossier(SAMPLE_DATA);
-  });
-
-  function readFile(file) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = JSON.parse(reader.result);
-        loadDossier(parsed);
-      } catch (err) {
-        alert("Could not parse this file as JSON recon output.\n" + err.message);
-      }
-    };
-    reader.readAsText(file);
+  if (!localToken || location.protocol !== "http:" ||
+      location.hostname !== "127.0.0.1") {
+    scanButton.disabled = true;
+    scanStatus.textContent = "To scan, start `python3 web_dashboard.py` and open its local dashboard URL.";
   }
 
+  scanForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!localToken || scanButton.disabled) return;
+    scanButton.disabled = true;
+    scanStatus.textContent = "Running passive lookups…";
+    try {
+      const response = await fetch("/api/scan", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-RedOSINT-Token": localToken,
+        },
+        body: JSON.stringify({
+          target: document.getElementById("scan-target").value,
+          fingerprint: document.getElementById("scan-fingerprint").checked,
+          internetdb: document.getElementById("scan-internetdb").checked,
+          security_posture: document.getElementById("scan-security-posture").checked,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error || `Scan failed (${response.status}).`);
+      loadDossier(payload.report);
+    } catch (error) {
+      scanStatus.textContent = error.message || "Scan failed.";
+    } finally {
+      scanButton.disabled = false;
+    }
+  });
+
   function loadDossier(parsed) {
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      throw new TypeError("Report must be a JSON object.");
+    }
     data = parsed;
     emptyState.classList.add("hidden");
     dossier.classList.add("active");
@@ -261,11 +335,12 @@
     renderMain();
   }
 
-  function resetToEmpty() {
+  function resetToScan() {
     data = null;
     dossier.classList.remove("active");
     emptyState.classList.remove("hidden");
-    fileInput.value = "";
+    activeSection = "advisor";
+    document.getElementById("scan-target").focus();
   }
 
   function renderRail() {
@@ -298,6 +373,10 @@
       const d = data.search_dorks || {};
       return Object.values(d).reduce((a, arr) => a + arr.length, 0);
     }
+    if (id === "advisor") return deriveAdvisorRecommendations(data).length;
+    if (id === "security") return Array.isArray(data.security_posture)
+      ? data.security_posture.filter(check => check.status === "review").length
+      : 0;
     return null;
   }
 
@@ -307,10 +386,23 @@
     return d.innerHTML;
   }
 
+  function safeGithubUrl(value) {
+    try {
+      const url = new URL(String(value));
+      if (url.protocol === "https:" && url.hostname.toLowerCase() === "github.com" &&
+          !url.username && !url.password) {
+        return url.href;
+      }
+    } catch (err) {
+      return null;
+    }
+    return null;
+  }
+
   function renderMain() {
     const header = `
       <div class="case-header">
-        <button class="new-file-btn" id="new-file-btn">Load different file</button>
+        <button class="new-file-btn" id="new-file-btn">Start another scan</button>
         <div class="stamp">TARGET DOSSIER</div>
         <h1>${esc(data.target_domain || "Unknown target")}</h1>
         <div class="meta">${data.company_name ? esc(data.company_name) + " &middot; " : ""}generated ${esc(data.timestamp || "")}</div>
@@ -318,6 +410,8 @@
     `;
 
     let body = "";
+    if (activeSection === "advisor") body = renderAdvisor();
+    if (activeSection === "security") body = renderSecurityPosture();
     if (activeSection === "whois") body = renderWhois();
     if (activeSection === "dns") body = renderDns();
     if (activeSection === "subdomains") body = renderSubdomains();
@@ -331,7 +425,7 @@
     if (activeSection === "notes") body = renderNotes();
 
     main.innerHTML = header + body;
-    document.getElementById("new-file-btn").addEventListener("click", resetToEmpty);
+    document.getElementById("new-file-btn").addEventListener("click", resetToScan);
 
     main.querySelectorAll(".copy-btn").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -350,6 +444,109 @@
     }
     const rows = keys.map(k => `<tr><td class="mono">${esc(k)}</td><td class="mono">${esc(Array.isArray(w[k]) ? w[k].join(", ") : w[k])}</td></tr>`).join("");
     return `<section class="section active"><h2>WHOIS</h2><table class="kv-table">${rows}</table></section>`;
+  }
+
+  function renderAdvisor() {
+    const recommendations = Array.isArray(data.advisor_recommendations) &&
+      data.advisor_recommendations.length
+      ? data.advisor_recommendations
+      : deriveAdvisorRecommendations(data);
+    const introduction = `<div class="advisor-intro"><strong>Local, explainable advisor.</strong> Recommendations are generated by transparent defensive rules from report evidence. No external AI service is contacted; this tool does not execute tests, confirm vulnerabilities, or replace human review.</div>`;
+    const cards = recommendations.map(item => {
+      const priority = ["high", "medium", "info"].includes(item.priority) ? item.priority : "info";
+      return `<article class="advisor-card"><span class="advisor-priority ${priority}">${esc(priority)}</span><h3>${esc(item.title)}</h3><p><strong>Evidence:</strong> ${esc(item.evidence)}</p><p><strong>Recommended action:</strong> ${esc(item.action)}</p></article>`;
+    }).join("");
+    return `<section class="section active"><h2>Rules-based Red Team Advisor</h2>${introduction}${cards}</section>`;
+  }
+
+  function renderSecurityPosture() {
+    const checks = Array.isArray(data.security_posture) ? data.security_posture : [];
+    const introduction = `<div class="advisor-intro"><strong>Passive configuration review.</strong> Uses selected public DNS policy records and HTTP headers already collected during fingerprinting. Results are suggestions to compare with your policy, not vulnerability findings.</div>`;
+    if (!checks.length) {
+      return `<section class="section active"><h2>Security Posture</h2>${introduction}<p class="record-empty">No posture checks were run for this report. Enable DNS and HTTP security posture on the next domain scan.</p></section>`;
+    }
+    const cards = checks.map(check => {
+      const status = ["review", "observed", "info"].includes(check.status) ? check.status : "info";
+      return `<article class="advisor-card"><span class="advisor-priority ${status}">${esc(status)}</span><h3>${esc(check.title)}</h3><p><strong>Evidence:</strong> ${esc(check.evidence)}</p><p><strong>Recommended review:</strong> ${esc(check.recommendation)}</p></article>`;
+    }).join("");
+    return `<section class="section active"><h2>Security Posture</h2>${introduction}${cards}</section>`;
+  }
+
+  function deriveAdvisorRecommendations(report) {
+    const recommendations = [];
+    const exposure = Object.values(report.exposure_lookups || {});
+    const vulnerabilityCount = exposure.reduce((total, sources) =>
+      total + Object.values(sources || {}).reduce((count, source) =>
+        count + (Array.isArray(source?.vulns) ? source.vulns.length : 0), 0), 0);
+    if (vulnerabilityCount) {
+      recommendations.push({
+        priority: "high",
+        title: "Validate indexed vulnerability references",
+        evidence: `Public exposure sources listed ${vulnerabilityCount} vulnerability reference(s).`,
+        action: "Compare references with your authorized asset inventory and vendor advisories; prioritize supported patches and verify remediation through approved processes.",
+      });
+    }
+    const lookalikes = (report.typosquat_domains || []).filter(item => item && item.resolves);
+    if (lookalikes.length) {
+      recommendations.push({
+        priority: "medium",
+        title: "Review resolving lookalike domains",
+        evidence: `${lookalikes.length} generated lookalike domain(s) resolved.`,
+        action: "Have the brand-protection or incident-response owner review ownership and possible impersonation; use provider reporting channels where appropriate.",
+      });
+    }
+    const codeHits = (report.github_code_hits || []).filter(hit => hit && hit.repo);
+    if (codeHits.length) {
+      recommendations.push({
+        priority: "high",
+        title: "Review public code-search references",
+        evidence: `Public code search returned ${codeHits.length} matching result(s); a match does not prove a secret is exposed.`,
+        action: "Ask repository owners to verify whether any result contains sensitive material. If a credential is confirmed exposed, revoke and rotate it, then review access logs.",
+      });
+    }
+    if ((report.subdomains || []).length) {
+      recommendations.push({
+        priority: "info",
+        title: "Confirm discovered assets and scope",
+        evidence: `${report.subdomains.length} hostname(s) were found in certificate-transparency data.`,
+        action: "Reconcile hostnames with the approved asset inventory and rules of engagement before any testing beyond passive lookups.",
+      });
+    }
+    if (Object.keys(report.dns_records || {}).some(type => ["MX", "TXT"].includes(type.toUpperCase()))) {
+      recommendations.push({
+        priority: "info",
+        title: "Review email-domain protections",
+        evidence: "Mail-routing or TXT records are present in the DNS results.",
+        action: "Confirm SPF, DKIM, and DMARC policy and monitoring with the mail-security owner; validate changes in a controlled rollout.",
+      });
+    }
+    if (Object.keys(report.tech_fingerprint || {}).length) {
+      recommendations.push({
+        priority: "info",
+        title: "Review exposed service metadata",
+        evidence: `Public HTTP metadata was collected for ${Object.keys(report.tech_fingerprint).length} host(s).`,
+        action: "Check that banners and framework metadata disclose no information beyond policy, and compare observed services with the approved baseline.",
+      });
+    }
+    const postureReviewCount = (report.security_posture || [])
+      .filter(check => check && check.status === "review").length;
+    if (postureReviewCount) {
+      recommendations.push({
+        priority: "medium",
+        title: "Review passive security-posture checks",
+        evidence: `${postureReviewCount} DNS, email, or HTTP posture check(s) need review.`,
+        action: "Validate each item against organizational policy and asset context. These configuration observations are not proof of exploitability.",
+      });
+    }
+    if (!recommendations.length) {
+      recommendations.push({
+        priority: "info",
+        title: "Confirm assessment scope and coverage",
+        evidence: "The available report data did not trigger a specific advisor rule.",
+        action: "Verify authorization, review which modules ran, and compare the report with your asset inventory; no finding here is proof that an asset is secure.",
+      });
+    }
+    return recommendations;
   }
 
   function renderDns() {
@@ -445,7 +642,11 @@
     }
     const items = hits.map(h => {
       if (h.repo) {
-        return `<li><a href="${esc(h.url)}" target="_blank" rel="noopener" class="mono" style="color:var(--accent);">${esc(h.repo)}: ${esc(h.path)}</a></li>`;
+        const label = `${esc(h.repo)}: ${esc(h.path)}`;
+        const url = safeGithubUrl(h.url);
+        return url
+          ? `<li><a href="${esc(url)}" target="_blank" rel="noopener noreferrer" class="mono" style="color:var(--accent);">${label}</a></li>`
+          : `<li class="mono">${label}</li>`;
       }
       return `<li class="record-empty">query "${esc(h.query)}" &mdash; ${esc(h.error)}</li>`;
     }).join("");
@@ -487,66 +688,6 @@
     return `<section class="section active"><h2>Notes</h2><ul class="notes-list">${items}</ul></section>`;
   }
 
-  // Minimal sample so the dashboard can be previewed without a real report.
-  const SAMPLE_DATA = {
-    target_domain: "example.com",
-    company_name: "Example Corp",
-    timestamp: new Date().toISOString(),
-    whois: {
-      registrar: "Example Registrar, Inc.",
-      creation_date: "1997-08-14",
-      expiration_date: "2027-08-13",
-      name_servers: ["ns1.example.com", "ns2.example.com"],
-    },
-    dns_records: {
-      A: ["93.184.216.34"],
-      MX: ["10 mail.example.com"],
-      NS: ["ns1.example.com", "ns2.example.com"],
-      TXT: ["v=spf1 include:_spf.example.com ~all"],
-      AAAA: [],
-      SOA: ["ns1.example.com admin.example.com 2024010100"],
-      CNAME: [],
-    },
-    subdomains: ["mail.example.com", "vpn.example.com", "dev.example.com", "staging.example.com"],
-    resolved_hosts: {
-      "mail.example.com": ["93.184.216.40"],
-      "vpn.example.com": ["93.184.216.41"],
-      "dev.example.com": [],
-      "staging.example.com": [],
-      "example.com": ["93.184.216.34"],
-    },
-    wayback_urls: [
-      "https://old.example.com/press/2019-launch.html",
-      "https://example.com/careers/senior-engineer",
-      "https://example.com/legacy-portal/login",
-    ],
-    typosquat_domains: [
-      { domain: "exampl.com", resolves: false, ips: [] },
-      { domain: "examplle.com", resolves: true, ips: ["185.53.178.10"] },
-      { domain: "exanple.com", resolves: false, ips: [] },
-    ],
-    tech_fingerprint: {
-      "mail.example.com": {
-        url: "https://mail.example.com/", status_code: 200,
-        server: "nginx/1.24.0", powered_by: "", title: "Webmail Login",
-        headers_of_interest: { "strict-transport-security": "max-age=63072000" },
-      },
-    },
-    exposure_lookups: {
-      "93.184.216.40": { internetdb: { found: true, ports: [22, 80, 443], vulns: [] } },
-    },
-    github_code_hits: [
-      { query: '"example.com"', repo: "someuser/config-backup", path: "settings.env.bak", url: "https://github.com/someuser/config-backup/blob/main/settings.env.bak" },
-    ],
-    email_patterns: ["first.last@example.com", "flast@example.com", "first@example.com"],
-    sample_emails: ["john.smith@example.com", "jsmith@example.com"],
-    search_dorks: {
-      google_general: ['site:example.com filetype:pdf', 'site:example.com intitle:"index of"'],
-      code_repos: ['site:github.com "Example Corp"'],
-      social_and_people: ['site:linkedin.com/company "Example Corp"'],
-    },
-    notes: ["All data sourced from public records. Email addresses are unverified pattern guesses."],
-  };
 })();
 </script>
 
