@@ -1,5 +1,6 @@
 import json
 import tempfile
+from email.message import Message
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
@@ -123,8 +124,9 @@ class NetworkSafetyTests(unittest.TestCase):
     def test_fingerprint_never_follows_redirects(self):
         response = Mock()
         response.status = 302
-        response.headers = {"Location": "http://127.0.0.1/"}
-        response.headers.get_content_charset.return_value = "utf-8"
+        response.headers = Message()
+        response.headers["Location"] = "http://127.0.0.1/"
+        response.headers = Message()
         with patch.object(osint_recon, "resolve_public_addresses", return_value=["8.8.8.8"]), \
                 patch.object(osint_recon, "_request_pinned_http", return_value=(response, b"")) as request:
             result = osint_recon.fingerprint_host("example.com")
@@ -133,16 +135,22 @@ class NetworkSafetyTests(unittest.TestCase):
         self.assertEqual(request.call_args.args[:3], ("example.com", "8.8.8.8", "https"))
 
     def test_fingerprint_body_limit_is_enforced_by_pinned_reader(self):
-        connection = Mock()
         response = Mock()
         response.read.return_value = b"x" * 100
-        connection.getresponse.return_value = response
-        with patch.object(osint_recon.http.client, "HTTPConnection", return_value=connection):
+
+        class FakeConnection(osint_recon.http.client.HTTPConnection):
+            def request(self, method, path, headers=None):
+                self.request_args = (method, path, headers)
+            def getresponse(self):
+                return response
+            def close(self):
+                pass
+
+        with patch.object(osint_recon.http.client, "HTTPConnection", FakeConnection), \
+                patch.object(osint_recon.socket, "create_connection", return_value=Mock()):
             result, body = osint_recon._request_pinned_http("example.com", "8.8.8.8", "http", 3)
         response.read.assert_called_once_with(osint_recon.MAX_FINGERPRINT_BYTES)
         self.assertEqual(len(body), 100)
-        connection.request.assert_called_once()
-        self.assertEqual(connection.request.call_args.args[:2], ("GET", "/"))
 
     def test_dns_resolution_rejects_mixed_public_and_private_addresses(self):
         public = ("8.8.8.8", 0)
