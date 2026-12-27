@@ -1,5 +1,27 @@
+# Python environments and bytecode
 .venv/
+venv/
 __pycache__/
 *.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local secrets and configuration
 .env
+.env.*
+!.env.example
+
+# Generated reconnaissance data and reports
 osint_recon_out/
+recon_out/
+*.recon.json
+*.recon.html
+*.recon.md
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
