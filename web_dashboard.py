@@ -210,9 +210,11 @@ def make_handler(token: str, output_dir: Path):
                             "target": target, "return_code": completed.returncode,
                         })
                     else:
-                        report_path = job_dir / f"{osint_recon.report_stem(target)}_recon.json"
+                        report_paths = sorted(job_dir.glob("*_recon.json"))
                         try:
-                            report = json.loads(report_path.read_text(encoding="utf-8"))
+                            if len(report_paths) != 1:
+                                raise OSError("Expected exactly one JSON report in the scan workspace.")
+                            report = json.loads(report_paths[0].read_text(encoding="utf-8"))
                         except (OSError, json.JSONDecodeError):
                             LOGGER.exception(
                                 "Dashboard scan report could not be read",
