@@ -253,7 +253,7 @@ This tool is for **authorized testing only**. Before running it:
 
 ## 9. Maintenance, dependency security, and releases
 
-Core runtime dependencies are pinned to exact versions in `requirements.txt`.
+Core runtime and transitive dependencies are pinned in `requirements.lock`, included by `requirements.txt`.
 The repository's CI runs the unit and mocked-provider integration tests; a
 separate scheduled workflow runs `pip-audit` against the core runtime
 dependencies. The optional PDF dependency stack is not installed or audited by
