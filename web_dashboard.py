@@ -7,7 +7,9 @@ import ipaddress
 import json
 import os
 import secrets
+import shutil
 import subprocess
+import logging
 import sys
 import tempfile
 import threading
@@ -21,6 +23,7 @@ import osint_recon
 ROOT = Path(__file__).resolve().parent
 MAX_REQUEST_BYTES = 16 * 1024
 SCAN_TIMEOUT_SECONDS = 600
+LOGGER = logging.getLogger("redosint.dashboard")
 
 
 def parse_target(value: str) -> tuple[str, str]:
@@ -61,7 +64,7 @@ def make_handler(token: str, output_dir: Path):
         scan_lock = threading.Lock()
 
         def log_message(self, format_string, *args):
-            print(f"[web] {self.client_address[0]} {format_string % args}")
+            LOGGER.info("HTTP request", extra={"client_ip": self.client_address[0], "request": format_string % args})
 
         def _send(self, status: int, body: bytes, content_type: str):
             self.send_response(status)
@@ -170,44 +173,54 @@ def make_handler(token: str, output_dir: Path):
         ):
             output_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
             job_dir = Path(tempfile.mkdtemp(prefix="scan-", dir=output_dir))
-            command = [
-                sys.executable,
-                str(ROOT / "osint_recon.py"),
-                f"--{target_type}",
-                target,
-                "--output",
-                str(job_dir),
-            ]
-            if fingerprint:
-                command.append("--fingerprint")
-            if internetdb:
-                command.append("--internetdb")
-            if security_posture and target_type == "domain":
-                command.append("--security-posture")
             try:
-                completed = subprocess.run(
-                    command,
-                    cwd=ROOT,
-                    env=os.environ.copy(),
-                    capture_output=True,
-                    text=True,
-                    timeout=SCAN_TIMEOUT_SECONDS,
-                    check=False,
-                )
-            except subprocess.TimeoutExpired:
-                self._json(504, {"error": "Scan exceeded the 10-minute time limit."})
-                return
-            if completed.returncode != 0:
-                self._json(500, {"error": "The scan failed. Check the local server output."})
-                return
+                command = [
+                    sys.executable,
+                    str(ROOT / "osint_recon.py"),
+                    f"--{target_type}",
+                    target,
+                    "--output",
+                    str(job_dir),
+                ]
+                if fingerprint:
+                    command.append("--fingerprint")
+                if internetdb:
+                    command.append("--internetdb")
+                if security_posture and target_type == "domain":
+                    command.append("--security-posture")
+                try:
+                    completed = subprocess.run(
+                        command,
+                        cwd=ROOT,
+                        env=os.environ.copy(),
+                        capture_output=True,
+                        text=True,
+                        timeout=SCAN_TIMEOUT_SECONDS,
+                        check=False,
+                    )
+                except subprocess.TimeoutExpired:
+                    LOGGER.warning("Dashboard scan timed out", extra={"target": target})
+                    self._json(504, {"error": "Scan exceeded the 10-minute time limit."})
+                    return
+                if completed.returncode != 0:
+                    LOGGER.error("Dashboard scan process failed", extra={
+                        "target": target, "return_code": completed.returncode,
+                    })
+                    self._json(500, {"error": "The scan failed. Check the local server output."})
+                    return
 
-            report_path = job_dir / f"{osint_recon.report_stem(target)}_recon.json"
-            try:
-                report = json.loads(report_path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                self._json(500, {"error": "The scan completed but its report could not be read."})
-                return
-            self._json(200, {"report": report})
+                report_path = job_dir / f"{osint_recon.report_stem(target)}_recon.json"
+                try:
+                    report = json.loads(report_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    LOGGER.exception("Dashboard scan report could not be read", extra={"target": target})
+                    self._json(500, {"error": "The scan completed but its report could not be read."})
+                    return
+                self._json(200, {"report": report})
+            finally:
+                # The browser receives the report in the response; the temporary
+                # per-scan copy is not retained on disk after success or failure.
+                shutil.rmtree(job_dir, ignore_errors=True)
 
         def do_OPTIONS(self):
             self._json(405, {"error": "Method not allowed."})
@@ -216,6 +229,7 @@ def make_handler(token: str, output_dir: Path):
 
 
 def main():
+    osint_recon.configure_logging()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1", help=argparse.SUPPRESS)
     parser.add_argument("--port", type=int, default=8765, help="Local dashboard port")

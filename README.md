@@ -26,7 +26,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Required Python packages: `dnspython`, `requests`, `python-whois`, `reportlab` (PDF export is optional; the tool still works without it).
+Core Python packages: `dnspython`, `requests`, and `python-whois`. PDF export is optional; install `reportlab` separately with `python -m pip install reportlab` only if you need PDF output. The optional ReportLab/Pillow stack is excluded from the default install and audit because the current Pillow release has a published security advisory without a fixed PyPI release yet.
 
 ## 2. Quick start
 
@@ -249,3 +249,25 @@ This tool is for **authorized testing only**. Before running it:
 | `dnspython not installed` | Activate `.venv` and run `python -m pip install dnspython`. |
 | All WHOIS fields are `null` | You probably hit a TLD whose WHOIS server is rate-limiting or down. The tool returns `{"error": "no WHOIS record found..."}` in that case. |
 | Dashboard tab shows "No data" empty state | That module wasn't enabled when you ran the recon. Re-run with the relevant flag (`--wayback`, `--fingerprint`, etc.). |
+
+
+## 9. Maintenance, dependency security, and releases
+
+Core runtime and transitive dependencies are pinned in `requirements.lock`, included by `requirements.txt`.
+The repository's CI runs the unit and mocked-provider integration tests; a
+separate scheduled workflow runs `pip-audit` against the core runtime
+dependencies. The optional PDF dependency stack is not installed or audited by
+default; review its advisories before enabling PDF export in production. Dependabot checks Python packages and GitHub Actions weekly.
+Review dependency update PRs and audit findings before merging; a clean audit
+is a point-in-time result, not a guarantee that dependencies are vulnerability-free.
+
+The current project version is recorded in `VERSION` and is available from
+the CLI with `python osint_recon.py --version`. To publish a release, update
+`VERSION`, commit the change, create a matching annotated tag (for example
+`git tag -a v0.2.0 -m "RedOSINT 0.2.0"`), and push the tag. The release workflow
+checks that the tag matches `VERSION` before creating GitHub release notes.
+
+Generated scan output is local data and must not be committed. The repository
+ignores the standard output directories, and previously committed sample scan
+artifacts have been removed from Git tracking. The intentionally curated
+`sample_recon_output.json` remains as a schema/example fixture.

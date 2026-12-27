@@ -1,4 +1,6 @@
-dnspython>=2.4
-requests>=2.31
-python-whois>=0.9.4
-reportlab>=4.0; python_version >= "3.8"
+# Install the exact, fully pinned core runtime dependency set.
+-r requirements.lock
+
+# PDF export remains optional. Install reportlab separately only when needed.
+# Its Pillow dependency currently has an unresolved published advisory, so it
+# is intentionally excluded from the default install and dependency audit.

@@ -124,6 +124,7 @@ class LocalDashboardTests(unittest.TestCase):
         self.assertIn("--security-posture", command)
         self.assertTrue(run.call_args.kwargs["capture_output"])
         self.assertTrue(run.call_args.kwargs["timeout"] <= web_dashboard.SCAN_TIMEOUT_SECONDS)
+        self.assertEqual(list(self.output_dir.iterdir()), [])
 
     def test_rejects_non_boolean_security_posture_option(self):
         headers = {
