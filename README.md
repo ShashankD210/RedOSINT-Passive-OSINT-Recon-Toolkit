@@ -260,8 +260,9 @@ dependencies. PDF export remains outside the supported install because the
 currently available Pillow release has a published security advisory
 (CVE-2026-137940) without a fixed PyPI release as of 2026-12-27. Keep that stack
 disabled until a fixed release is available, pinned, audited, and covered by a
-PDF-generation CI test. Dependabot checks Python packages and GitHub Actions
-weekly.
+PDF-generation CI test. The daily Pillow security-watch workflow checks PyPI
+and opens a review issue when a stable 13.1.0-or-newer release is published.
+Dependabot checks Python packages and GitHub Actions weekly.
 Review dependency update PRs and audit findings before merging; a clean audit
 is a point-in-time result, not a guarantee that dependencies are vulnerability-free.
 

@@ -1,0 +1,71 @@
+name: Pillow security-fix watch
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+
+permissions:
+  issues: write
+
+jobs:
+  check-pypi:
+    name: Check for a fixed Pillow release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check latest stable PyPI version
+        id: pillow
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.request
+
+          request = urllib.request.Request(
+              "https://pypi.org/pypi/Pillow/json",
+              headers={"User-Agent": "RedOSINT-Pillow-security-watch/1.0"},
+          )
+          with urllib.request.urlopen(request, timeout=15) as response:
+              release = json.load(response)
+          version = release["info"]["version"]
+          match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version)
+          fixed = bool(match and tuple(map(int, match.groups())) >= (13, 1, 0))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"version={version}\n")
+              output.write(f"fixed={'true' if fixed else 'false'}\n")
+          print(f"Latest stable Pillow: {version}; advisory fix threshold reached: {fixed}")
+          PY
+
+      - name: Open a review issue when the fixed release is available
+        if: github.event_name != 'pull_request' && steps.pillow.outputs.fixed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PILLOW_VERSION: ${{ steps.pillow.outputs.version }}
+        shell: bash
+        run: |
+          existing="$(gh issue list --state open --search 'Review optional PDF export in:title' --json number --jq '.[0].number // empty')"
+          if [[ -z "${existing}" ]]; then
+            gh issue create \
+              --title "Review optional PDF export: Pillow ${PILLOW_VERSION} is available" \
+              --body "$(cat <<EOF
+          A stable Pillow ${PILLOW_VERSION} release is now available and meets the upstream CVE-2026-137940 fix threshold (13.1.0).
+          
+          Before enabling optional PDF export:
+          - Confirm the release is marked fixed in the upstream GitHub Advisory Database.
+          - Add an exact Pillow pin and a compatible exact ReportLab pin to a separate optional lock file.
+          - Run pip-audit against that lock and verify no unresolved advisories.
+          - Add a Python 3.11+ CI job that installs the optional lock and generates a real PDF from a synthetic fixture.
+          - Keep the core Python 3.10-3.13 dependency matrix unchanged.
+          
+          Do not enable PDF dependencies until all checks pass.
+          EOF
+          )"
+          else
+            echo "An open optional PDF security-review issue already exists: #${existing}"
+          fi
