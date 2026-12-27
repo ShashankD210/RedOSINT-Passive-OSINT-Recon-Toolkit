@@ -1,5 +1,0 @@
-# Optional PDF export dependencies. Python 3.11+ only:
-# Pillow 13.0.0 includes the security fixes required by the PDF dependency stack.
--r requirements.lock
-pillow==13.0.0
-reportlab==5.2.0
