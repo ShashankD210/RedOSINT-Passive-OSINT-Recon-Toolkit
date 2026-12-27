@@ -61,6 +61,8 @@ from pathlib import Path
 from typing import List, Dict, Optional
 
 MAX_FINGERPRINT_BYTES = 1_000_000
+VERSION_FILE = Path(__file__).with_name("VERSION")
+__version__ = VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.exists() else "0+unknown"
 LOGGER = logging.getLogger("redosint")
 
 
@@ -547,7 +549,7 @@ def fingerprint_host(host: str, timeout: int = 8) -> Dict:
                             "x-frame-options",
                         )
                     },
-                    "title": re.sub(r"\\s+", " ", title_match.group(1)).strip() if title_match else "",
+                    "title": re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else "",
                     "generator": gen_match.group(1) if gen_match else "",
                 }
                 LOGGER.info("HTTP fingerprint completed", extra={
@@ -1329,6 +1331,7 @@ def main():
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=__doc__,
     )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     parser.add_argument("--domain", help="Target domain, e.g. example.com")
     parser.add_argument("--ip", help="Target IP address, e.g. 93.184.216.34 (runs reverse DNS + InternetDB + optional fingerprint)")
     parser.add_argument("--company", help="Company/org display name, e.g. 'Example Corp'")
