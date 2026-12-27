@@ -45,8 +45,10 @@ Usage:
 
 import argparse
 import html
+import http.client
 import ipaddress
 import json
+import logging
 import os
 import re
 import socket
@@ -59,6 +61,7 @@ from pathlib import Path
 from typing import List, Dict, Optional
 
 MAX_FINGERPRINT_BYTES = 1_000_000
+LOGGER = logging.getLogger("redosint")
 
 
 def normalize_domain(domain: str) -> str:
@@ -97,20 +100,28 @@ def restrict_file_permissions(path: Path) -> None:
         path.chmod(0o600)
 
 
-def resolves_only_to_global_addresses(host: str) -> bool:
-    """Reject fingerprint targets that resolve to private or special-use IPs."""
+def resolve_public_addresses(host: str) -> List[str]:
+    """Resolve once and return only an all-public address set.
+
+    The returned addresses are used directly for the TCP connection, avoiding
+    a second hostname lookup by the HTTP client (DNS-rebinding protection).
+    """
     try:
-        address = ipaddress.ip_address(host.strip("[]"))
+        literal = ipaddress.ip_address(host.strip("[]"))
+        addresses = [str(literal)]
     except ValueError:
         try:
-            addresses = {
-                ipaddress.ip_address(info[4][0])
+            addresses = sorted({
+                ipaddress.ip_address(info[4][0]).compressed
                 for info in socket.getaddrinfo(host, None, type=socket.SOCK_STREAM)
-            }
+            })
         except (OSError, ValueError):
-            return False
-        return bool(addresses) and all(address.is_global for address in addresses)
-    return address.is_global
+            return []
+
+    parsed = [ipaddress.ip_address(address) for address in addresses]
+    if not parsed or not all(address.is_global for address in parsed):
+        return []
+    return addresses
 
 
 try:
@@ -471,44 +482,91 @@ GENERATOR_RE = re.compile(r'<meta[^>]+name=["\']generator["\'][^>]+content=["\']
 TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
 
 
+def _request_pinned_http(host: str, address: str, scheme: str, timeout: int):
+    """Make one GET to a pinned IP while preserving Host and TLS SNI."""
+    port = 443 if scheme == "https" else 80
+    host_header = f"[{host}]" if ":" in host else host
+
+    class PinnedHTTPConnection(http.client.HTTPConnection):
+        def connect(self):
+            self.sock = socket.create_connection((address, port), self.timeout)
+
+    class PinnedHTTPSConnection(http.client.HTTPSConnection):
+        def connect(self):
+            raw_socket = socket.create_connection((address, port), self.timeout)
+            self.sock = self._context.wrap_socket(raw_socket, server_hostname=host)
+
+    connection_type = PinnedHTTPSConnection if scheme == "https" else PinnedHTTPConnection
+    connection = connection_type(host, port=port, timeout=timeout)
+    try:
+        connection.request(
+            "GET", "/", headers={
+                "Host": host_header,
+                "User-Agent": "Mozilla/5.0 (osint-recon-tool)",
+                "Accept": "text/html,*/*;q=0.8",
+                "Connection": "close",
+            },
+        )
+        response = connection.getresponse()
+        body = response.read(MAX_FINGERPRINT_BYTES)
+        return response, body
+    finally:
+        connection.close()
+
+
 def fingerprint_host(host: str, timeout: int = 8) -> Dict:
-    """A single HTTP GET — the same request a browser makes when you visit the
-    site. Reads only response headers and public HTML metadata; no crawling,
-    no auth bypass, no payloads."""
-    result = {}
-    if not resolves_only_to_global_addresses(host):
+    """Fetch public HTTP metadata using a DNS-pinned, single-request connection.
+
+    Every resolved address must be globally routable. The TCP connection is
+    made to that exact validated address; redirects are never followed and the
+    response body is capped. HTTPS still verifies the original hostname.
+    """
+    addresses = resolve_public_addresses(host)
+    if not addresses:
         return {"error": "host does not resolve exclusively to public IP addresses"}
+
     for scheme in ("https", "http"):
-        url = f"{scheme}://{host}/"
-        try:
-            with requests.get(
-                url, timeout=timeout, allow_redirects=False, stream=True,
-                headers={"User-Agent": "Mozilla/5.0 (osint-recon-tool)"},
-            ) as resp:
-                result["url"] = resp.url
-                result["status_code"] = resp.status_code
-                result["server"] = resp.headers.get("Server", "")
-                result["powered_by"] = resp.headers.get("X-Powered-By", "")
-                result["headers_of_interest"] = {
-                    k: v for k, v in resp.headers.items()
-                    if k.lower() in ("content-security-policy", "strict-transport-security", "x-frame-options")
-                }
-                content = bytearray()
-                for chunk in resp.iter_content(chunk_size=65536):
-                    if chunk:
-                        content.extend(chunk[:MAX_FINGERPRINT_BYTES - len(content)])
-                    if len(content) >= MAX_FINGERPRINT_BYTES:
-                        break
-                page = content.decode(resp.encoding or "utf-8", errors="replace")
+        for address in addresses:
+            try:
+                response, body = _request_pinned_http(host, address, scheme, timeout)
+                headers = response.headers
+                charset = headers.get_content_charset() or "utf-8"
+                page = body.decode(charset, errors="replace")
                 title_match = TITLE_RE.search(page)
-                result["title"] = re.sub(r"\s+", " ", title_match.group(1)).strip() if title_match else ""
                 gen_match = GENERATOR_RE.search(page)
-                result["generator"] = gen_match.group(1) if gen_match else ""
+                result = {
+                    "url": f"{scheme}://{host}/",
+                    "status_code": response.status,
+                    "server": headers.get("Server", ""),
+                    "powered_by": headers.get("X-Powered-By", ""),
+                    "headers_of_interest": {
+                        key: value for key, value in headers.items()
+                        if key.lower() in (
+                            "content-security-policy",
+                            "strict-transport-security",
+                            "x-frame-options",
+                        )
+                    },
+                    "title": re.sub(r"\\s+", " ", title_match.group(1)).strip() if title_match else "",
+                    "generator": gen_match.group(1) if gen_match else "",
+                }
+                LOGGER.info("HTTP fingerprint completed", extra={
+                    "target_host": host, "pinned_ip": address, "http_status": response.status,
+                })
                 return result
-        except Exception:
-            continue
-    result["error"] = "host did not respond over HTTPS or HTTP"
-    return result
+            except (OSError, http.client.HTTPException, TimeoutError, UnicodeError) as exc:
+                LOGGER.debug("Fingerprint endpoint failed", extra={
+                    "target_host": host, "pinned_ip": address, "scheme": scheme,
+                    "error_type": type(exc).__name__,
+                })
+                continue
+            except Exception as exc:
+                LOGGER.warning("Fingerprint request failed", extra={
+                    "target_host": host, "pinned_ip": address, "scheme": scheme,
+                    "error_type": type(exc).__name__,
+                })
+                continue
+    return {"error": "host did not respond over HTTPS or HTTP"}
 
 
 def fingerprint_hosts(hosts: List[str], max_hosts: int = 15) -> Dict[str, Dict]:
