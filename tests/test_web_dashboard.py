@@ -126,6 +126,26 @@ class LocalDashboardTests(unittest.TestCase):
         self.assertTrue(run.call_args.kwargs["timeout"] <= web_dashboard.SCAN_TIMEOUT_SECONDS)
         self.assertEqual(list(self.output_dir.iterdir()), [])
 
+    def test_dashboard_rejects_ambiguous_report_files_and_cleans_workspace(self):
+        def fake_run(command, **kwargs):
+            output_dir = Path(command[command.index("--output") + 1])
+            report = osint_recon.ReconResult(target_domain="example.com")
+            report_path = output_dir / "example.com_recon.json"
+            report_path.write_text(json.dumps(osint_recon.asdict(report)))
+            (output_dir / "unexpected_recon.json").write_text("{}")
+            return type("Completed", (), {"returncode": 0})()
+
+        headers = {
+            "Content-Type": "application/json",
+            "Origin": self.origin,
+            "X-RedOSINT-Token": self.token,
+        }
+        with patch.object(web_dashboard.subprocess, "run", side_effect=fake_run):
+            with self.assertRaises(urllib.error.HTTPError) as error:
+                self.request("/api/scan", {"target": "example.com"}, headers)
+        self.assertEqual(error.exception.code, 500)
+        self.assertEqual(list(self.output_dir.iterdir()), [])
+
     def test_scan_workspace_is_cleaned_after_timeout_and_process_failure(self):
         headers = {
             "Content-Type": "application/json",
