@@ -4,6 +4,8 @@ on:
   schedule:
     - cron: "17 6 * * *"
   workflow_dispatch:
+  pull_request:
+    branches: [main]
 
 permissions:
   issues: write
@@ -20,6 +22,7 @@ jobs:
         run: |
           python - <<'PY'
           import json
+          import os
           import re
           import urllib.request
 
@@ -32,14 +35,14 @@ jobs:
           version = release["info"]["version"]
           match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version)
           fixed = bool(match and tuple(map(int, match.groups())) >= (13, 1, 0))
-          with open("${GITHUB_OUTPUT}", "a", encoding="utf-8") as output:
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write(f"version={version}\n")
               output.write(f"fixed={'true' if fixed else 'false'}\n")
           print(f"Latest stable Pillow: {version}; advisory fix threshold reached: {fixed}")
           PY
 
       - name: Open a review issue when the fixed release is available
-        if: steps.pillow.outputs.fixed == 'true'
+        if: github.event_name != 'pull_request' && steps.pillow.outputs.fixed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
