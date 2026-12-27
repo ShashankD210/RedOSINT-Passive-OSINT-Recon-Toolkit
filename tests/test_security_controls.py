@@ -126,7 +126,6 @@ class NetworkSafetyTests(unittest.TestCase):
         response.status = 302
         response.headers = Message()
         response.headers["Location"] = "http://127.0.0.1/"
-        response.headers = Message()
         with patch.object(osint_recon, "resolve_public_addresses", return_value=["8.8.8.8"]), \
                 patch.object(osint_recon, "_request_pinned_http", return_value=(response, b"")) as request:
             result = osint_recon.fingerprint_host("example.com")
