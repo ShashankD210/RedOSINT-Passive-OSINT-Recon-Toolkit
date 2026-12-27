@@ -126,6 +126,36 @@ class LocalDashboardTests(unittest.TestCase):
         self.assertTrue(run.call_args.kwargs["timeout"] <= web_dashboard.SCAN_TIMEOUT_SECONDS)
         self.assertEqual(list(self.output_dir.iterdir()), [])
 
+    def test_scan_workspace_is_cleaned_after_timeout_and_process_failure(self):
+        headers = {
+            "Content-Type": "application/json",
+            "Origin": self.origin,
+            "X-RedOSINT-Token": self.token,
+        }
+        outcomes = (
+            (web_dashboard.subprocess.TimeoutExpired(cmd=["recon"], timeout=1), 504),
+            (type("Completed", (), {"returncode": 1})(), 500),
+        )
+        for outcome, expected_status in outcomes:
+            with self.subTest(status=expected_status):
+                if isinstance(outcome, Exception):
+                    patcher = patch.object(
+                        web_dashboard.subprocess, "run", side_effect=outcome
+                    )
+                else:
+                    patcher = patch.object(
+                        web_dashboard.subprocess, "run", return_value=outcome
+                    )
+                with patcher:
+                    with self.assertRaises(urllib.error.HTTPError) as error:
+                        self.request(
+                            "/api/scan",
+                            {"target": "example.com"},
+                            headers,
+                        )
+                self.assertEqual(error.exception.code, expected_status)
+                self.assertEqual(list(self.output_dir.iterdir()), [])
+
     def test_rejects_non_boolean_security_posture_option(self):
         headers = {
             "Content-Type": "application/json",
