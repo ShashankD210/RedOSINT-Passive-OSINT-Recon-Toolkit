@@ -26,7 +26,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Required Python packages: `dnspython`, `requests`, `python-whois`, `reportlab` (PDF export is optional; the tool still works without it).
+Core Python packages: `dnspython`, `requests`, and `python-whois`. PDF export is optional; install `reportlab` separately with `python -m pip install reportlab` only if you need PDF output. The optional ReportLab/Pillow stack is excluded from the default install and audit because the current Pillow release has a published security advisory without a fixed PyPI release yet.
 
 ## 2. Quick start
 
@@ -253,10 +253,11 @@ This tool is for **authorized testing only**. Before running it:
 
 ## 9. Maintenance, dependency security, and releases
 
-Runtime dependencies are pinned to exact direct versions in `requirements.txt`.
+Core runtime dependencies are pinned to exact versions in `requirements.txt`.
 The repository's CI runs the unit and mocked-provider integration tests; a
-separate scheduled workflow runs `pip-audit` against the declared runtime
-dependencies. Dependabot checks Python packages and GitHub Actions weekly.
+separate scheduled workflow runs `pip-audit` against the core runtime
+dependencies. The optional PDF dependency stack is not installed or audited by
+default; review its advisories before enabling PDF export in production. Dependabot checks Python packages and GitHub Actions weekly.
 Review dependency update PRs and audit findings before merging; a clean audit
 is a point-in-time result, not a guarantee that dependencies are vulnerability-free.
 
