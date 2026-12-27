@@ -21,30 +21,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: Check out source
+        uses: actions/checkout@v7
       - name: Check latest stable PyPI version
         id: pillow
         shell: bash
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          import re
-          import urllib.request
-
-          request = urllib.request.Request(
-              "https://pypi.org/pypi/Pillow/json",
-              headers={"User-Agent": "RedOSINT-Pillow-security-watch/1.0"},
-          )
-          with urllib.request.urlopen(request, timeout=15) as response:
-              release = json.load(response)
-          version = release["info"]["version"]
-          match = re.fullmatch(r"(\d+)\.(\d+)\.(\d+)", version)
-          fixed = bool(match and tuple(map(int, match.groups())) >= (13, 1, 0))
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write(f"version={version}\n")
-              output.write(f"fixed={'true' if fixed else 'false'}\n")
-          print(f"Latest stable Pillow: {version}; advisory fix threshold reached: {fixed}")
-          PY
+        run: python scripts/pillow_security_watch.py
 
   notify:
     name: Request PDF dependency review when fixed
