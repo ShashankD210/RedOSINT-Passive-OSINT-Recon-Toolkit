@@ -173,6 +173,8 @@ def make_handler(token: str, output_dir: Path):
         ):
             output_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
             job_dir = Path(tempfile.mkdtemp(prefix="scan-", dir=output_dir))
+            status = 500
+            payload = {"error": "The scan failed. Check the local server output."}
             try:
                 command = [
                     sys.executable,
@@ -199,28 +201,34 @@ def make_handler(token: str, output_dir: Path):
                         check=False,
                     )
                 except subprocess.TimeoutExpired:
+                    status = 504
+                    payload = {"error": "Scan exceeded the 10-minute time limit."}
                     LOGGER.warning("Dashboard scan timed out", extra={"target": target})
-                    self._json(504, {"error": "Scan exceeded the 10-minute time limit."})
-                    return
-                if completed.returncode != 0:
-                    LOGGER.error("Dashboard scan process failed", extra={
-                        "target": target, "return_code": completed.returncode,
-                    })
-                    self._json(500, {"error": "The scan failed. Check the local server output."})
-                    return
-
-                report_path = job_dir / f"{osint_recon.report_stem(target)}_recon.json"
-                try:
-                    report = json.loads(report_path.read_text(encoding="utf-8"))
-                except (OSError, json.JSONDecodeError):
-                    LOGGER.exception("Dashboard scan report could not be read", extra={"target": target})
-                    self._json(500, {"error": "The scan completed but its report could not be read."})
-                    return
-                self._json(200, {"report": report})
+                else:
+                    if completed.returncode != 0:
+                        LOGGER.error("Dashboard scan process failed", extra={
+                            "target": target, "return_code": completed.returncode,
+                        })
+                    else:
+                        report_path = job_dir / f"{osint_recon.report_stem(target)}_recon.json"
+                        try:
+                            report = json.loads(report_path.read_text(encoding="utf-8"))
+                        except (OSError, json.JSONDecodeError):
+                            LOGGER.exception(
+                                "Dashboard scan report could not be read",
+                                extra={"target": target},
+                            )
+                            payload = {
+                                "error": "The scan completed but its report could not be read."
+                            }
+                        else:
+                            status = 200
+                            payload = {"report": report}
             finally:
-                # The browser receives the report in the response; the temporary
-                # per-scan copy is not retained on disk after success or failure.
+                # Complete cleanup before responding, so clients and tests never
+                # observe a successful response while temporary data still exists.
                 shutil.rmtree(job_dir, ignore_errors=True)
+            self._json(status, payload)
 
         def do_OPTIONS(self):
             self._json(405, {"error": "Method not allowed."})
