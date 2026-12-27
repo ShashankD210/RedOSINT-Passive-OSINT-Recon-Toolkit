@@ -1,0 +1,11 @@
+# Core runtime lock (direct and transitive dependencies).
+# Regenerate deliberately, review the diff, and run CI + pip-audit before merging.
+certifi==2026.11.20
+charset-normalizer==3.5.3
+dnspython==2.9.2
+idna==3.22
+python-dateutil==2.9.0.post0
+python-whois==0.9.5
+requests==2.33.0
+six==1.17.0
+urllib3==2.8.1
