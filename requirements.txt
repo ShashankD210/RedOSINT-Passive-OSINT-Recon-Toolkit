@@ -1,5 +1,6 @@
-# Runtime dependency pins. Update deliberately and run the CI + pip-audit workflows.
-dnspython==2.8.0
-requests==2.32.5
+# Runtime dependencies are pinned; Pillow is pinned to the patched PDF image dependency.
+dnspython==2.9.2
+requests==2.33.0
 python-whois==0.9.5
 reportlab==4.4.4; python_version >= "3.9"
+Pillow==13.1.0; python_version >= "3.9"
