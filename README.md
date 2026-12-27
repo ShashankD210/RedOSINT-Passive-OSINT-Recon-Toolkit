@@ -249,3 +249,24 @@ This tool is for **authorized testing only**. Before running it:
 | `dnspython not installed` | Activate `.venv` and run `python -m pip install dnspython`. |
 | All WHOIS fields are `null` | You probably hit a TLD whose WHOIS server is rate-limiting or down. The tool returns `{"error": "no WHOIS record found..."}` in that case. |
 | Dashboard tab shows "No data" empty state | That module wasn't enabled when you ran the recon. Re-run with the relevant flag (`--wayback`, `--fingerprint`, etc.). |
+
+
+## 9. Maintenance, dependency security, and releases
+
+Runtime dependencies are pinned to exact direct versions in `requirements.txt`.
+The repository's CI runs the unit and mocked-provider integration tests; a
+separate scheduled workflow runs `pip-audit` against the declared runtime
+dependencies. Dependabot checks Python packages and GitHub Actions weekly.
+Review dependency update PRs and audit findings before merging; a clean audit
+is a point-in-time result, not a guarantee that dependencies are vulnerability-free.
+
+The current project version is recorded in `VERSION` and is available from
+the CLI with `python osint_recon.py --version`. To publish a release, update
+`VERSION`, commit the change, create a matching annotated tag (for example
+`git tag -a v0.2.0 -m "RedOSINT 0.2.0"`), and push the tag. The release workflow
+checks that the tag matches `VERSION` before creating GitHub release notes.
+
+Generated scan output is local data and must not be committed. The repository
+ignores the standard output directories, and previously committed sample scan
+artifacts have been removed from Git tracking. The intentionally curated
+`sample_recon_output.json` remains as a schema/example fixture.
