@@ -2,7 +2,8 @@
 # Regenerate deliberately, review the diff, and run CI + pip-audit before merging.
 certifi==2026.11.20
 charset-normalizer==3.5.3
-dnspython==2.9.2
+dnspython==2.8.0; python_version < "3.11"
+dnspython==2.9.2; python_version >= "3.11"
 idna==3.22
 python-dateutil==2.9.0.post0
 python-whois==0.9.5
