@@ -120,38 +120,39 @@ class NetworkSafetyTests(unittest.TestCase):
         self.assertIn("public IP addresses", result["error"])
         get.assert_not_called()
 
-    def test_fingerprint_does_not_follow_redirects(self):
+    def test_fingerprint_never_follows_redirects(self):
         response = Mock()
-        response.__enter__ = Mock(return_value=response)
-        response.__exit__ = Mock(return_value=False)
-        response.url = "https://8.8.8.8/"
-        response.status_code = 302
+        response.status = 302
         response.headers = {"Location": "http://127.0.0.1/"}
-        response.encoding = "utf-8"
-        response.iter_content.return_value = []
-        with patch.object(osint_recon.requests, "get", return_value=response) as get:
-            osint_recon.fingerprint_host("8.8.8.8")
-        self.assertFalse(get.call_args.kwargs["allow_redirects"])
+        response.headers.get_content_charset.return_value = "utf-8"
+        with patch.object(osint_recon, "resolve_public_addresses", return_value=["8.8.8.8"]), \
+                patch.object(osint_recon, "_request_pinned_http", return_value=(response, b"")) as request:
+            result = osint_recon.fingerprint_host("example.com")
+        self.assertEqual(result["status_code"], 302)
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(request.call_args.args[:3], ("example.com", "8.8.8.8", "https"))
 
-    def test_fingerprint_caps_response_body(self):
+    def test_fingerprint_body_limit_is_enforced_by_pinned_reader(self):
+        connection = Mock()
         response = Mock()
-        response.__enter__ = Mock(return_value=response)
-        response.__exit__ = Mock(return_value=False)
-        response.url = "https://8.8.8.8/"
-        response.status_code = 200
-        response.headers = {}
-        response.encoding = "utf-8"
-        yielded = []
+        response.read.return_value = b"x" * 100
+        connection.getresponse.return_value = response
+        with patch.object(osint_recon.http.client, "HTTPConnection", return_value=connection):
+            result, body = osint_recon._request_pinned_http("example.com", "8.8.8.8", "http", 3)
+        response.read.assert_called_once_with(osint_recon.MAX_FINGERPRINT_BYTES)
+        self.assertEqual(len(body), 100)
+        connection.request.assert_called_once()
+        self.assertEqual(connection.request.call_args.args[:2], ("GET", "/"))
 
-        def chunks(chunk_size):
-            for index in range(20):
-                yielded.append(index)
-                yield b"x" * chunk_size
-
-        response.iter_content.side_effect = chunks
-        with patch.object(osint_recon.requests, "get", return_value=response):
-            osint_recon.fingerprint_host("8.8.8.8")
-        self.assertEqual(len(yielded), 16)
+    def test_dns_resolution_rejects_mixed_public_and_private_addresses(self):
+        public = ("8.8.8.8", 0)
+        private = ("127.0.0.1", 0)
+        records = [
+            (2, 1, 6, "", (public[0], 0)),
+            (2, 1, 6, "", (private[0], 0)),
+        ]
+        with patch.object(osint_recon.socket, "getaddrinfo", return_value=records):
+            self.assertEqual(osint_recon.resolve_public_addresses("rebinding.example"), [])
 
     def test_github_token_is_passed_as_authorization_header(self):
         response = Mock()
