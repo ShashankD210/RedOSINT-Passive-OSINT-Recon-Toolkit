@@ -1,9 +1,6 @@
-# Core runtime dependencies are pinned to exact audited releases.
-dnspython==2.9.2
-requests==2.33.0
-python-whois==0.9.5
+# Install the exact, fully pinned core runtime dependency set.
+-r requirements.lock
 
-# PDF export is optional; install reportlab separately only when needed.
-# Its current Pillow dependency has a published advisory without an available
-# fixed PyPI release as of this lock update, so it is intentionally excluded
-# from the default install and dependency audit.
+# PDF export remains optional. Install reportlab separately only when needed.
+# Its Pillow dependency currently has an unresolved published advisory, so it
+# is intentionally excluded from the default install and dependency audit.
