@@ -66,6 +66,38 @@ __version__ = VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.e
 LOGGER = logging.getLogger("redosint")
 
 
+class JsonLogFormatter(logging.Formatter):
+    """Emit compact JSON log records with selected structured context."""
+
+    CONTEXT_FIELDS = (
+        "client_ip", "request", "target", "return_code", "target_host",
+        "pinned_ip", "http_status", "scheme", "error_type",
+    )
+
+    def format(self, record):
+        payload = {
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "level": record.levelname,
+            "logger": record.name,
+            "message": record.getMessage(),
+        }
+        for field_name in self.CONTEXT_FIELDS:
+            if hasattr(record, field_name):
+                payload[field_name] = getattr(record, field_name)
+        if record.exc_info:
+            payload["exception"] = self.formatException(record.exc_info)
+        return json.dumps(payload, sort_keys=True)
+
+
+def configure_logging():
+    root_logger = logging.getLogger()
+    if not root_logger.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(JsonLogFormatter())
+        root_logger.addHandler(handler)
+    root_logger.setLevel(logging.INFO)
+
+
 def normalize_domain(domain: str) -> str:
     """Validate a DNS hostname and return its lowercase ASCII form."""
     value = domain.strip()
@@ -1326,6 +1358,7 @@ def run_ip_recon(args) -> ReconResult:
 
 
 def main():
+    configure_logging()
     parser = argparse.ArgumentParser(
         description="Passive OSINT recon tool for authorized red team engagements.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
