@@ -26,7 +26,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Core Python packages: `dnspython`, `requests`, and `python-whois`. PDF export is optional; install `reportlab` separately with `python -m pip install reportlab` only if you need PDF output. The optional ReportLab/Pillow stack is excluded from the default install and audit because the current Pillow release has a published security advisory without a fixed PyPI release yet.
+Core Python packages: `dnspython`, `requests`, and `python-whois` (Python 3.10–3.13 supported). PDF export is optional; install `reportlab` separately with `python -m pip install reportlab` only if you need PDF output. The optional ReportLab/Pillow stack is excluded from the default install and audit because the current Pillow release has a published security advisory without a fixed PyPI release yet.
 
 ## 2. Quick start
 
