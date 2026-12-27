@@ -229,6 +229,7 @@ def make_handler(token: str, output_dir: Path):
 
 
 def main():
+    osint_recon.configure_logging()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1", help=argparse.SUPPRESS)
     parser.add_argument("--port", type=int, default=8765, help="Local dashboard port")
