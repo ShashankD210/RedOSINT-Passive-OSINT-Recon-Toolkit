@@ -53,7 +53,19 @@ jobs:
           if [[ -z "${existing}" ]]; then
             gh issue create \
               --title "Review optional PDF export: Pillow ${PILLOW_VERSION} is available" \
-              --body "A stable Pillow ${PILLOW_VERSION} release is now available and meets the upstream CVE-2026-137940 fix threshold (13.1.0).\n\nBefore enabling optional PDF export:\n- Confirm the release is marked fixed in the upstream GitHub Advisory Database.\n- Add an exact Pillow pin and a compatible exact ReportLab pin to a separate optional lock file.\n- Run pip-audit against that lock and verify no unresolved advisories.\n- Add a Python 3.11+ CI job that installs the optional lock and generates a real PDF from a synthetic fixture.\n- Keep the core Python 3.10-3.13 dependency matrix unchanged.\n\nDo not enable PDF dependencies until all checks pass."
+              --body "$(cat <<EOF
+A stable Pillow ${PILLOW_VERSION} release is now available and meets the upstream CVE-2026-137940 fix threshold (13.1.0).
+
+Before enabling optional PDF export:
+- Confirm the release is marked fixed in the upstream GitHub Advisory Database.
+- Add an exact Pillow pin and a compatible exact ReportLab pin to a separate optional lock file.
+- Run pip-audit against that lock and verify no unresolved advisories.
+- Add a Python 3.11+ CI job that installs the optional lock and generates a real PDF from a synthetic fixture.
+- Keep the core Python 3.10-3.13 dependency matrix unchanged.
+
+Do not enable PDF dependencies until all checks pass.
+EOF
+          )"
           else
             echo "An open optional PDF security-review issue already exists: #${existing}"
           fi
