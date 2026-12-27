@@ -26,7 +26,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Core Python packages: `dnspython`, `requests`, and `python-whois` (Python 3.10–3.13 supported). PDF export is optional; install `reportlab` separately with `python -m pip install reportlab` only if you need PDF output. The optional ReportLab/Pillow stack is excluded from the default install and audit because the current Pillow release has a published security advisory without a fixed PyPI release yet.
+Core Python packages: `dnspython`, `requests`, and `python-whois` (Python 3.10–3.13 supported). PDF generation remains an opt-in code path but is intentionally not included in the supported dependency install. Do not install ReportLab/Pillow manually for production use yet: the latest Pillow release available on 2026-12-27 is affected by CVE-2026-137940, and the advisory has no fixed PyPI release available at this time. The core toolkit does not require Pillow or ReportLab.
 
 ## 2. Quick start
 
@@ -244,7 +244,7 @@ This tool is for **authorized testing only**. Before running it:
 | `Filesystem error: ...` (exit 2) | Output path unwritable or domain name too long for a filename. Pick a different `--output` or shorter target. |
 | `Wayback Machine query failed: timed out` | `web.archive.org` unreachable. Re-run, or skip with `--skip-wayback` (no such flag — just omit `--wayback`). |
 | `GitHub code search requires authentication` | Pass `--github-token YOUR_PAT` (no special scopes needed for public code search). |
-| `Skipping PDF export: reportlab not installed` | Activate `.venv` and run `python -m pip install reportlab`, or omit `--pdf`. |
+| `Skipping PDF export: reportlab not installed` | PDF dependencies are intentionally excluded pending a fixed, audited Pillow release; omit `--pdf` for now. |
 | `python-whois not installed` | Activate `.venv` and run `python -m pip install python-whois`. |
 | `dnspython not installed` | Activate `.venv` and run `python -m pip install dnspython`. |
 | All WHOIS fields are `null` | You probably hit a TLD whose WHOIS server is rate-limiting or down. The tool returns `{"error": "no WHOIS record found..."}` in that case. |
@@ -254,10 +254,14 @@ This tool is for **authorized testing only**. Before running it:
 ## 9. Maintenance, dependency security, and releases
 
 Core runtime and transitive dependencies are pinned in `requirements.lock`, included by `requirements.txt`.
-The repository's CI runs the unit and mocked-provider integration tests; a
-separate scheduled workflow runs `pip-audit` against the core runtime
-dependencies. The optional PDF dependency stack is not installed or audited by
-default; review its advisories before enabling PDF export in production. Dependabot checks Python packages and GitHub Actions weekly.
+The repository's CI runs the unit and mocked-provider integration tests. A
+scheduled workflow runs `pip-audit` against the supported core runtime
+dependencies. PDF export remains outside the supported install because the
+currently available Pillow release has a published security advisory
+(CVE-2026-137940) without a fixed PyPI release as of 2026-12-27. Keep that stack
+disabled until a fixed release is available, pinned, audited, and covered by a
+PDF-generation CI test. Dependabot checks Python packages and GitHub Actions
+weekly.
 Review dependency update PRs and audit findings before merging; a clean audit
 is a point-in-time result, not a guarantee that dependencies are vulnerability-free.
 
