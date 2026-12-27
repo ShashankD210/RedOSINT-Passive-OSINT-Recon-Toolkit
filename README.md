@@ -26,7 +26,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
 
-Core Python packages: `dnspython`, `requests`, and `python-whois` (Python 3.10–3.13 supported). PDF export is optional; install `reportlab` separately with `python -m pip install reportlab` only if you need PDF output. The optional ReportLab/Pillow stack is excluded from the default install and audit because the current Pillow release has a published security advisory without a fixed PyPI release yet.
+Core Python packages: `dnspython`, `requests`, and `python-whois` (Python 3.10–3.13 supported). PDF export is optional and supported on Python 3.11+; install its separately pinned dependencies with `python -m pip install -r requirements-pdf.lock`. The PDF lock pins ReportLab 5.2.0 and Pillow 13.0.0. Pillow 13.0.0 contains the security fixes required for the optional PDF stack and has dropped Python 3.10 support, so do not install this optional file on Python 3.10.
 
 ## 2. Quick start
 
@@ -210,6 +210,7 @@ RedOSINT/
 ├── sample_recon_output.json
 ├── view_dashboard.sh       # Run recon + open dashboard helper
 ├── requirements.txt
+├── requirements-pdf.lock   # Optional, pinned PDF export dependencies (Python 3.11+)
 └── README.md
 ```
 
@@ -244,7 +245,7 @@ This tool is for **authorized testing only**. Before running it:
 | `Filesystem error: ...` (exit 2) | Output path unwritable or domain name too long for a filename. Pick a different `--output` or shorter target. |
 | `Wayback Machine query failed: timed out` | `web.archive.org` unreachable. Re-run, or skip with `--skip-wayback` (no such flag — just omit `--wayback`). |
 | `GitHub code search requires authentication` | Pass `--github-token YOUR_PAT` (no special scopes needed for public code search). |
-| `Skipping PDF export: reportlab not installed` | Activate `.venv` and run `python -m pip install reportlab`, or omit `--pdf`. |
+| `Skipping PDF export: reportlab not installed` | On Python 3.11+, activate `.venv` and run `python -m pip install -r requirements-pdf.lock`, or omit `--pdf`. |
 | `python-whois not installed` | Activate `.venv` and run `python -m pip install python-whois`. |
 | `dnspython not installed` | Activate `.venv` and run `python -m pip install dnspython`. |
 | All WHOIS fields are `null` | You probably hit a TLD whose WHOIS server is rate-limiting or down. The tool returns `{"error": "no WHOIS record found..."}` in that case. |
@@ -254,10 +255,11 @@ This tool is for **authorized testing only**. Before running it:
 ## 9. Maintenance, dependency security, and releases
 
 Core runtime and transitive dependencies are pinned in `requirements.lock`, included by `requirements.txt`.
-The repository's CI runs the unit and mocked-provider integration tests; a
-separate scheduled workflow runs `pip-audit` against the core runtime
-dependencies. The optional PDF dependency stack is not installed or audited by
-default; review its advisories before enabling PDF export in production. Dependabot checks Python packages and GitHub Actions weekly.
+The repository's CI runs the unit and mocked-provider integration tests and a
+separate Python 3.11 PDF-export smoke test. A scheduled workflow runs
+`pip-audit` against both the core runtime and the separately pinned optional PDF
+dependencies (`requirements-pdf.lock`). Dependabot checks Python packages and
+GitHub Actions weekly.
 Review dependency update PRs and audit findings before merging; a clean audit
 is a point-in-time result, not a guarantee that dependencies are vulnerability-free.
 
