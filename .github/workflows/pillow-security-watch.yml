@@ -8,11 +8,16 @@ on:
     branches: [main]
 
 permissions:
-  issues: write
+  contents: read
 
 jobs:
   check-pypi:
     name: Check for a fixed Pillow release
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.pillow.outputs.version }}
+      fixed: ${{ steps.pillow.outputs.fixed }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -41,12 +46,19 @@ jobs:
           print(f"Latest stable Pillow: {version}; advisory fix threshold reached: {fixed}")
           PY
 
-      - name: Open a review issue when the fixed release is available
-        if: github.event_name != 'pull_request' && steps.pillow.outputs.fixed == 'true'
+  notify:
+    name: Request PDF dependency review when fixed
+    needs: check-pypi
+    if: github.event_name != 'pull_request' && needs.check-pypi.outputs.fixed == 'true'
+    permissions:
+      issues: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Open a review issue if one is not already open
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          PILLOW_VERSION: ${{ steps.pillow.outputs.version }}
+          PILLOW_VERSION: ${{ needs.check-pypi.outputs.version }}
         shell: bash
         run: |
           existing="$(gh issue list --state open --search 'Review optional PDF export in:title' --json number --jq '.[0].number // empty')"
@@ -55,14 +67,14 @@ jobs:
               --title "Review optional PDF export: Pillow ${PILLOW_VERSION} is available" \
               --body "$(cat <<EOF
           A stable Pillow ${PILLOW_VERSION} release is now available and meets the upstream CVE-2026-137940 fix threshold (13.1.0).
-          
+
           Before enabling optional PDF export:
           - Confirm the release is marked fixed in the upstream GitHub Advisory Database.
           - Add an exact Pillow pin and a compatible exact ReportLab pin to a separate optional lock file.
           - Run pip-audit against that lock and verify no unresolved advisories.
           - Add a Python 3.11+ CI job that installs the optional lock and generates a real PDF from a synthetic fixture.
           - Keep the core Python 3.10-3.13 dependency matrix unchanged.
-          
+
           Do not enable PDF dependencies until all checks pass.
           EOF
           )"
