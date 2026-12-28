@@ -265,9 +265,10 @@ checks are opt-in: use Actions → Live provider contract tests → Run workflow
 and explicitly enable `run_live_contracts` to query fixed public fixtures at
 crt.sh, the Wayback Machine, and Shodan InternetDB. These checks are excluded
 from normal CI because external providers can rate-limit or become unavailable. A separate quality job runs
-Ruff and Bandit; GitHub Actions are pinned to reviewed full commit SHAs. CodeQL
-scans Python and GitHub Actions on pushes, pull requests, and weekly; the
-dependency-review job blocks pull requests that introduce high-severity
+Ruff and Bandit; GitHub Actions are pinned to reviewed full commit SHAs.
+CodeQL is managed through the repository's GitHub default code-scanning setup;
+a duplicate advanced-configuration workflow is intentionally not included.
+The dependency-review job blocks pull requests that introduce high-severity
 dependency advisories. CI retains a Cobertura coverage report as a downloadable
 14-day workflow artifact. A scheduled workflow runs `pip-audit` against the
 supported core runtime dependencies. PDF export remains outside the supported install because the
