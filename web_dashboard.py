@@ -97,7 +97,7 @@ def make_handler(token: str, output_dir: Path):
             expected_host = f"127.0.0.1:{self.server.server_port}"
             try:
                 client_ip = ipaddress.ip_address(self.client_address[0])
-                if client_ip.ipv4_mapped is not None:
+                if isinstance(client_ip, ipaddress.IPv6Address) and client_ip.ipv4_mapped is not None:
                     client_ip = client_ip.ipv4_mapped
             except ValueError:
                 return False
