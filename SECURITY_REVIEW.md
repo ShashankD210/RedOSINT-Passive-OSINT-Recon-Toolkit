@@ -94,7 +94,9 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 
 ## Governance verification update on 2026-12-28
 
-- Rechecked PR #25: `Gitleaks` and `audit` completed successfully. The test workflow's Ubuntu/Windows matrix, Ruff/Bandit, coverage, and PR dependency-review jobs succeeded; macOS Python 3.12 remained queued in the observed run.
-- The aggregate `CI gate (required)` must not be configured as a required check until a completed successful PR run is visible for that exact context.
-- Clarified in the governance runbook that one approval is conditional on a second eligible maintainer being available; a sole maintainer cannot approve their own PR.
-- Current main commit at review: `d8eb8560e182a2159dbea6d14b27672ba66fc5d8`. No open PRs or branch divergence were observed before this documentation branch was created.
+- PR #26 merged into `main` as `8a725f02f3478a215f1082b09a2345f7b3c0efe5`; no merge conflicts were reported.
+- PR #26 verification completed successfully: the Linux/Windows Python 3.10–3.13 matrix, macOS Python 3.12, Ruff/Bandit, coverage threshold, PR dependency review, and aggregate `CI gate (required)` all succeeded (test run `52216517148`).
+- PR #26 Gitleaks, dependency audit, SBOM, and Pillow security-watch workflows also completed successfully. The exact recommended required-check contexts `Gitleaks`, `audit`, and `CI gate (required)` are therefore confirmed on a successful PR run.
+- The subsequent main push run `52216742571` has successful coverage, Ruff/Bandit, and completed Linux/Windows Python matrix jobs; its representative macOS Python 3.12 job remained queued at the latest check. Main-push Gitleaks, dependency audit, and SBOM workflows succeeded.
+- The active `DGTS` ruleset remains present. Its configuration still needs administrator review to scope it to `refs/heads/main` and enable PR/status-check requirements. Native secret scanning/push protection and CodeQL default setup remain unverified and were not changed by this integration.
+- The governance runbook now distinguishes the fully successful PR #26 evidence from the still-pending macOS job on the main push.
