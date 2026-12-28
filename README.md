@@ -281,9 +281,41 @@ The current project version is recorded in `VERSION` and is available from
 the CLI with `python osint_recon.py --version`. To publish a release, update
 `VERSION`, commit the change, create a matching annotated tag (for example
 `git tag -a v0.2.0 -m "RedOSINT 0.2.0"`), and push the tag. The release workflow
-checks that the tag matches `VERSION` before creating GitHub release notes.
+checks that the tag matches `VERSION`, generates an SPDX JSON SBOM, creates a
+deterministic source archive from the tagged Git tree, and attaches both plus a
+SHA-256 checksum manifest to the GitHub release. Rebuilding the same tagged
+source archive produces the same archive bytes; the SBOM includes generation
+metadata and is not itself claimed to be byte-for-byte reproducible.
+
+Every push and pull request to `main` also runs Gitleaks against repository
+history. A weekly scheduled scan checks the current history again. The SBOM
+workflow runs on pushes, pull requests, and manual dispatch, and retains its
+workflow artifact for 30 days. CI also runs branch coverage and enforces a
+50% minimum baseline for `osint_recon.py` and `web_dashboard.py`; raise this
+threshold as additional behavior is covered.
 
 Generated scan output is local data and must not be committed. The repository
 ignores the standard output directories, and previously committed sample scan
 artifacts have been removed from Git tracking. The intentionally curated
 `sample_recon_output.json` remains as a schema/example fixture.
+
+### Secret protection and logging
+
+Gitleaks runs in GitHub Actions, but repository-level push protection is a
+separate GitHub setting. For this public repository, review
+**Settings → Code security and analysis** and enable secret scanning and
+push protection if the controls are available. Keep the workflow enabled even
+after push protection is configured: it scans committed history, while push
+protection blocks supported secret patterns before they are pushed. If a
+credential is exposed, revoke or rotate it immediately; deleting the commit
+alone does not invalidate the credential.
+
+The CLI and dashboard emit structured JSON log records to stderr for lifecycle,
+provider, fingerprint, and HTTP events. Records include UTC timestamps and
+selected context fields. Exception messages are deliberately omitted because
+they can contain URLs, query strings, or credentials. The CLI's human-readable
+progress and completion summaries remain on stdout. Treat target identifiers
+and local request metadata in logs as engagement-sensitive data.
+
+For encrypted report backup and recovery guidance, see
+[`docs/BACKUP_AND_RECOVERY.md`](docs/BACKUP_AND_RECOVERY.md).

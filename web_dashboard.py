@@ -308,6 +308,11 @@ def main():
         (args.host, args.port), make_handler(token, output_dir)
     )
     server.daemon_threads = True
+    LOGGER.info("dashboard server started", extra={
+        "event": "dashboard_started",
+        "target_host": args.host,
+        "port": server.server_port,
+    })
     print(f"Dashboard: http://127.0.0.1:{server.server_port}/")
     print(f"Reports:   {output_dir}")
     print("Press Ctrl-C to stop the local dashboard.")
@@ -317,6 +322,11 @@ def main():
         print("\nStopping local dashboard.")
     finally:
         server.server_close()
+        LOGGER.info("dashboard server stopped", extra={
+            "event": "dashboard_stopped",
+            "target_host": args.host,
+            "port": server.server_port,
+        })
 
 
 if __name__ == "__main__":

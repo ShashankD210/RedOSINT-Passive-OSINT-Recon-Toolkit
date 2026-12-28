@@ -45,3 +45,14 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 - Added opt-in live contract tests for crt.sh, Wayback Machine, and Shodan InternetDB using fixed benign fixtures. Normal CI remains mocked and deterministic.
 - Added a manually dispatched workflow with an explicit boolean confirmation before making external provider requests. No API credentials are required or stored.
 - Live checks validate response shape and domain scoping; transient provider outages and rate limits can still cause a live run to fail and should be investigated separately from deterministic CI.
+
+
+## Supply-chain and operations follow-up on 2026-12-28
+
+- Added Gitleaks history scanning on pushes and pull requests to main, plus a weekly scheduled scan. GitHub secret scanning and push protection remain repository settings and must be enabled by an administrator where available.
+- Added SPDX JSON SBOM generation for pull requests, main-branch pushes, and manual runs; workflow artifacts are retained for 30 days.
+- Release workflow now builds a deterministic Git archive from the validated tag, generates an SPDX SBOM, and publishes SHA-256 checksums alongside both release assets.
+- Added branch coverage reporting with a 50% minimum threshold for the CLI and dashboard modules.
+- Expanded JSON logging with lifecycle events for CLI scans and dashboard startup/shutdown. Exception messages are suppressed from structured logs to avoid leaking URLs or credentials.
+- Added documented encrypted backup, restore validation, and deletion procedures for local reconnaissance reports.
+- Initial coverage measurement was 53% overall (48% for the CLI module and 74% for the dashboard); set the initial enforced floor to 50% and raise it as tests are added. The cross-platform matrix and remaining checks must pass before merging.

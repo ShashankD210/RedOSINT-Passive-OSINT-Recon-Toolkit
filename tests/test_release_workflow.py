@@ -31,6 +31,18 @@ class ReleaseWorkflowSecurityTests(unittest.TestCase):
         )
         self.assertIn('"${tag}" != "v${version}"', workflow)
 
+    def test_release_attaches_sbom_reproducible_archive_and_checksums(self):
+        workflow = (ROOT / ".github" / "workflows" / "release.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("anchore/sbom-action@", workflow)
+        self.assertIn("format: spdx-json", workflow)
+        self.assertIn('git archive --format=tar', workflow)
+        self.assertIn("gzip -n", workflow)
+        self.assertIn("sha256sum", workflow)
+        self.assertIn("dist/SHA256SUMS", workflow)
+        self.assertIn("redosint-sbom.spdx.json", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
