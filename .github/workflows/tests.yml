@@ -117,3 +117,45 @@ jobs:
         uses: actions/dependency-review-action@da24556b548a50705dd671f47852072ea4c105d9 # v4.7.1
         with:
           fail-on-severity: high
+
+  ci-gate:
+    name: CI gate (required)
+    if: always()
+    needs:
+      - test
+      - quality
+      - coverage
+      - dependency-review
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Verify required CI jobs
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TEST_RESULT: ${{ needs.test.result }}
+          QUALITY_RESULT: ${{ needs.quality.result }}
+          COVERAGE_RESULT: ${{ needs.coverage.result }}
+          DEPENDENCY_REVIEW_RESULT: ${{ needs.dependency-review.result }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+
+          required = {
+              "test matrix": os.environ["TEST_RESULT"],
+              "Ruff and Bandit": os.environ["QUALITY_RESULT"],
+              "coverage threshold": os.environ["COVERAGE_RESULT"],
+          }
+          if os.environ["EVENT_NAME"] == "pull_request":
+              required["dependency review"] = os.environ["DEPENDENCY_REVIEW_RESULT"]
+
+          failed = {name: result for name, result in required.items() if result != "success"}
+          if failed:
+              for name, result in sorted(failed.items()):
+                  print(f"::error::{name} did not succeed (result: {result})")
+              sys.exit(1)
+
+          print("All required CI jobs succeeded.")
+          PY
