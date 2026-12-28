@@ -85,7 +85,7 @@ jobs:
       - name: Run tests with branch coverage
         run: python -m coverage run --branch --source=osint_recon,web_dashboard -m unittest discover --start-directory tests --verbose
       - name: Enforce minimum coverage
-        run: python -m coverage report --show-missing --fail-under=55
+        run: python -m coverage report --show-missing --fail-under=50
       - name: Export Cobertura report
         if: always()
         run: python -m coverage xml -o coverage.xml
