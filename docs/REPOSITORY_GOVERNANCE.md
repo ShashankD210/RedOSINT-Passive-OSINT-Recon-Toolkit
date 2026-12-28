@@ -11,36 +11,36 @@ Reviewed on 2026-12-28:
 - It currently enforces branch deletion prevention and non-fast-forward prevention.
 - The observed ruleset does **not** require pull requests or required status checks.
 - The connected GitHub integration cannot read the default-branch branch-protection endpoint (HTTP 403 due to its permission scope), so direct branch-protection state could not be verified.
-- CodeQL is managed through GitHub's default code-scanning setup. Do not add an advanced CodeQL workflow unless default setup is deliberately disabled first.
+- CodeQL's default setup state could not be verified through the available integration. Do not add an advanced CodeQL workflow while default setup may be enabled; GitHub does not support running both configurations simultaneously.
 - Gitleaks runs in Actions, but native secret scanning and push protection are separate repository security settings.
 
 These observations are a point-in-time snapshot; re-check the settings after any administrator changes.
 
 ## Recommended ruleset for `main`
 
-In **Settings → Rules → Rulesets**, create or update a ruleset targeted only at `refs/heads/main` (avoid applying stricter merge gates to every branch unless that is intentional).
+In **Settings → Rules → Rulesets**, edit the existing `DGTS` ruleset (or replace it with an equivalent ruleset) targeted only at `refs/heads/main`. Avoid applying stricter merge gates to every branch unless that is intentional.
 
 Recommended configuration:
 
 1. Enforcement status: **Active**.
-2. Require a pull request before merging.
-   - Require at least one approval where a second maintainer is available.
+2. Target branch include pattern: `refs/heads/main`; remove `~ALL`.
+3. Require a pull request before merging.
+   - Require at least one approval only if a second eligible maintainer/reviewer is available. A sole maintainer cannot satisfy a self-approval requirement.
    - Dismiss stale approvals when new commits are pushed.
    - Require approval of the most recent reviewable push where supported.
-3. Require status checks to pass before merging. After the CI-gate workflow below has run successfully on a pull request, configure the exact job check contexts:
-   - `CI gate (required)` — aggregates the complete Python 3.10–3.13 Ubuntu/Windows matrix, the representative macOS Python 3.12 job, Ruff/Bandit, coverage, and PR dependency review.
-   - `Gitleaks` — secret scanning workflow job.
-   - `audit` — dependency audit workflow job.
-4. Treat the following as useful evidence/artifacts but not mandatory merge gates unless maintainers explicitly choose to require them:
+4. Require status checks to pass before merging. Use the exact check contexts from a successful pull request:
+   - `Gitleaks` — verified successful on PR #25.
+   - `audit` — verified successful on PR #25.
+   - `CI gate (required)` — stable aggregate check intended to cover the test matrix, Ruff/Bandit, coverage, and PR dependency review. **Do not make it required until GitHub shows a successful completed PR check for this context.** The latest observed PR test run had macOS Python 3.12 queued, so the aggregate gate was not yet confirmed complete.
+5. Treat the following as useful evidence/artifacts but not mandatory merge gates unless maintainers explicitly choose to require them:
    - `Generate SPDX SBOM` — SBOM artifact generation.
    - `Check for a fixed Pillow release` — advisory watch, not a code validation gate.
    - Weekly live provider contract checks — third-party availability checks, intentionally separate from PR gating.
-5. Require branches to be up to date before merging if the team can tolerate the additional CI reruns.
-6. Block force pushes and branch deletion.
-7. Do not grant broad bypass permissions. Keep bypass actors empty or narrowly limited to a documented emergency role.
-8. Keep the existing default-setup CodeQL scanning enabled and review alerts under **Security → Code scanning**.
+6. Require branches to be up to date before merging if the team can tolerate the additional CI reruns.
+7. Block force pushes and branch deletion.
+8. Do not grant broad bypass permissions. Keep bypass actors empty or narrowly limited to a documented emergency role.
 
-Use the exact check names shown on a successful pull request. The aggregate `CI gate (required)` is designed to provide one stable required check for the internal test, quality, coverage, and dependency-review jobs. Do not require a guessed context or an entire workflow name if GitHub displays a different check context.
+Use the exact check names shown on a successful pull request. A nonexistent required check can block all merges.
 
 ## Native secret protection
 
@@ -52,6 +52,10 @@ Under **Settings → Code security and analysis**:
 - Keep the Gitleaks workflow enabled as an independent repository-history and pull-request check.
 
 If a credential is exposed, revoke or rotate it immediately. Removing it from Git history does not invalidate it.
+
+## CodeQL
+
+Open **Security → Code scanning** and verify whether GitHub's default setup is enabled and reporting analysis for Python and GitHub Actions. Keep the default setup if it is already enabled. Only adopt advanced setup after deliberately disabling default setup and reviewing the migration; do not configure both at once. The connected integration could not verify the default-setup state during this review.
 
 ## Dependency and automation controls
 
@@ -66,13 +70,13 @@ If a credential is exposed, revoke or rotate it immediately. Removing it from Gi
 
 After an administrator applies the settings:
 
-1. Re-open the ruleset and confirm its target is `refs/heads/main`.
-2. Confirm the PR requirement and exact required check contexts are active.
+1. Re-open the ruleset and confirm its target is exactly `refs/heads/main`.
+2. Confirm the PR requirement, approval policy, and exact required check contexts are active.
 3. Open a test PR and verify that merging is blocked until `CI gate (required)`, `Gitleaks`, and `audit` pass and approval requirements are met.
 4. Confirm a direct push to `main` is rejected for ordinary contributors.
 5. Confirm native push protection blocks a test secret pattern using GitHub's documented safe test procedure; never use a real credential.
-6. Review the CodeQL alert page and ensure the default setup reports analysis for the intended languages.
+6. Review the CodeQL alert page and ensure the selected setup reports analysis for the intended languages.
 
 ## Access limitation
 
-The connected GitHub integration used for this review can read repository rulesets but does not expose an administrative ruleset-write operation. The existing ruleset was not modified by this change. An owner or administrator must apply the server-side settings in GitHub's UI.
+The connected GitHub integration used for this review can read repository rulesets but does not expose a ruleset-write or native security-settings mutation operation. The existing ruleset was not modified by this change. An owner or administrator must apply the server-side settings in GitHub's UI.
