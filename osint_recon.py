@@ -83,7 +83,8 @@ class JsonLogFormatter(logging.Formatter):
 
     CONTEXT_FIELDS = (
         "client_ip", "request", "target", "return_code", "target_host",
-        "pinned_ip", "http_status", "scheme", "error_type",
+        "pinned_ip", "http_status", "scheme", "error_type", "event",
+        "mode", "port", "subdomain_count", "provider_failure_count",
     )
 
     def format(self, record):
@@ -96,17 +97,20 @@ class JsonLogFormatter(logging.Formatter):
         for field_name in self.CONTEXT_FIELDS:
             if hasattr(record, field_name):
                 payload[field_name] = getattr(record, field_name)
-        if record.exc_info:
-            payload["exception"] = self.formatException(record.exc_info)
+        if record.exc_info and record.exc_info[1] is not None:
+            # Exception messages can contain URLs, query strings, or credentials.
+            # Keep the error class, not the potentially sensitive exception text.
+            payload["error_type"] = type(record.exc_info[1]).__name__
         return json.dumps(payload, sort_keys=True)
 
 
 def configure_logging():
     root_logger = logging.getLogger()
     if not root_logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(JsonLogFormatter())
-        root_logger.addHandler(handler)
+        root_logger.addHandler(logging.StreamHandler())
+    for handler in root_logger.handlers:
+        if handler.formatter is None:
+            handler.setFormatter(JsonLogFormatter())
     root_logger.setLevel(logging.INFO)
 
 
@@ -1490,6 +1494,11 @@ def main():
         args.wayback = args.typosquat = args.fingerprint = True
         args.internetdb = args.github_search = args.pdf = args.security_posture = True
 
+    LOGGER.info("recon started", extra={
+        "event": "recon_started",
+        "target": args.ip or args.domain,
+        "mode": "ip" if args.ip else "domain",
+    })
     print("=" * 70)
     print(" OSINT Recon Tool — Passive Reconnaissance")
     print(" Use only against explicitly authorized, in-scope targets.")
@@ -1500,6 +1509,12 @@ def main():
         write_reports(result, Path(args.output), make_pdf=args.pdf, retention_days=args.retention_days)
         print("\n[+] IP recon complete.")
         print(f"    Reports saved to: {Path(args.output).resolve()}")
+        LOGGER.info("recon completed", extra={
+            "event": "recon_completed",
+            "target": args.ip,
+            "mode": "ip",
+            "provider_failure_count": len(result.provider_failures),
+        })
         return
 
     result = ReconResult(target_domain=args.domain, company_name=args.company)
@@ -1568,6 +1583,13 @@ def main():
         live = sum(1 for ips in result.resolved_hosts.values() if ips)
         print(f"    Currently responding to DNS: {live}/{len(result.resolved_hosts)}")
     print(f"    Reports saved to: {Path(args.output).resolve()}")
+    LOGGER.info("recon completed", extra={
+        "event": "recon_completed",
+        "target": args.domain,
+        "mode": "domain",
+        "subdomain_count": len(result.subdomains),
+        "provider_failure_count": len(result.provider_failures),
+    })
 
 
 if __name__ == "__main__":
