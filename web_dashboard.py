@@ -153,6 +153,9 @@ def make_handler(token: str, output_dir: Path):
                     self._json(400, {"error": "Request body is incomplete."})
                     return
                 payload = json.loads(body)
+            except TimeoutError:
+                self._json(408, {"error": "Request body read timed out."})
+                return
                 if not isinstance(payload, dict):
                     raise ValueError
                 target_type, target = parse_target(payload.get("target", ""))
