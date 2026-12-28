@@ -94,7 +94,8 @@ scan requests, and does not expose a public API or accept API credentials from
 the browser. Provider credentials configured in the environment are inherited
 by the local scan process. Reports are saved under
 `~/.local/share/redosint/reports` by default; use `--output DIR` to choose a
-different local directory. Keep the server running only while using the
+different local directory. The dashboard applies a request-read timeout and
+caps concurrent request handlers. Keep the server running only while using the
 dashboard and stop it with Ctrl-C.
 
 ## 3. All CLI flags
@@ -106,6 +107,7 @@ dashboard and stop it with Ctrl-C.
 | `--company NAME` | Company/org display name (used in dorks and the report header). |
 | `--names [NAMES ...]` | Known employee full names to build sample email guesses (max 5). |
 | `--output DIR` | Output directory (default `./osint_recon_out`). Created if missing. |
+| `--retention-days N` | Delete generated report/export artifacts older than N days (default 30; 0 disables cleanup). |
 | `--skip-whois` | Skip WHOIS. |
 | `--skip-dns` | Skip DNS enumeration. |
 | `--skip-subdomains` | Skip crt.sh subdomain enumeration. |
@@ -151,7 +153,10 @@ On POSIX systems, generated report and export files are restricted to the
 current user (`0600`); newly created output directories use `0700`. Existing
 output-directory permissions are not changed. Reports can contain sensitive
 reconnaissance data, so keep the output directory in an approved, access-
-restricted location and apply your organization's retention policy.
+restricted location. Generated report and export artifacts older than 30 days
+are deleted automatically when a report is written. Use --retention-days N to
+change the window; --retention-days 0 disables cleanup. Unrelated files are
+never removed by this cleanup routine.
 
 ### JSON schema
 
@@ -254,7 +259,9 @@ This tool is for **authorized testing only**. Before running it:
 ## 9. Maintenance, dependency security, and releases
 
 Core runtime and transitive dependencies are pinned in `requirements.lock`, included by `requirements.txt`.
-The repository's CI runs the unit and mocked-provider integration tests. A
+The repository's CI runs unit and mocked-provider integration tests on Linux
+and Windows across supported Python versions. A separate quality job runs
+Ruff and Bandit; GitHub Actions are pinned to reviewed full commit SHAs. A
 scheduled workflow runs `pip-audit` against the supported core runtime
 dependencies. PDF export remains outside the supported install because the
 currently available Pillow release has a published security advisory
