@@ -83,7 +83,7 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 ## Repository governance review on 2026-12-28
 
 - Inspected the active repository ruleset `DGTS`: it targets all branches and currently enforces only deletion prevention and non-fast-forward prevention.
-- The default-branch branch-protection endpoint reports protection disabled; the current ruleset therefore does not yet enforce pull-request review or required CI checks.
+- The connected GitHub integration could not read the default-branch branch-protection endpoint (HTTP 403 due to its permission scope), so direct branch-protection state could not be verified. The readable ruleset does not require pull requests or required CI checks.
 - Added `docs/REPOSITORY_GOVERNANCE.md` with a scoped `main` ruleset recommendation, suggested stable CI gates, native secret-scanning/push-protection steps, and post-change verification procedure.
 - The connected GitHub integration provides ruleset reads but no ruleset-write operation. No server-side ruleset or secret-scanning setting was changed; a repository administrator must apply the checklist in GitHub Settings.
 - Existing default CodeQL setup remains the intended configuration. Do not add a parallel advanced CodeQL workflow while default setup is enabled.
