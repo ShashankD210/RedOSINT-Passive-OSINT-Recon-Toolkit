@@ -1,0 +1,38 @@
+name: Live provider contract tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_live_contracts:
+        description: "Query fixed public fixtures at crt.sh, Wayback Machine, and Shodan InternetDB"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-provider-contracts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live-contracts:
+    if: ${{ inputs.run_live_contracts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7.0.0
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Install runtime dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+      - name: Run opt-in live provider contracts
+        env:
+          REDOSINT_LIVE_TESTS: "1"
+        run: python -m unittest discover --start-directory tests --pattern test_live_provider_contracts.py --verbose

@@ -37,3 +37,11 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 - Fixed the manual release workflow so the dispatch-provided tag is passed to shell commands through an environment variable rather than interpolated into a `run:` script. The workflow now validates strict `vMAJOR.MINOR.PATCH` syntax and the exact `VERSION` match, and checkout no longer persists its token credentials.
 - Added a regression test to prevent reintroducing direct shell interpolation of the workflow-dispatch tag.
 - Corrected the README's Wayback troubleshooting text so it no longer refers to a nonexistent `--skip-wayback` option.
+
+
+## CI portability and provider contract follow-up on 2026-12-28
+
+- Extended the deterministic Python 3.10–3.13 test matrix to macOS in addition to Linux and Windows.
+- Added opt-in live contract tests for crt.sh, Wayback Machine, and Shodan InternetDB using fixed benign fixtures. Normal CI remains mocked and deterministic.
+- Added a manually dispatched workflow with an explicit boolean confirmation before making external provider requests. No API credentials are required or stored.
+- Live checks validate response shape and domain scoping; transient provider outages and rate limits can still cause a live run to fail and should be investigated separately from deterministic CI.
