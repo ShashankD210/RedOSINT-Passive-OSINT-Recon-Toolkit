@@ -64,3 +64,10 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 - Added pull-request dependency review that fails when a proposed dependency change introduces a high-severity advisory.
 - CI now uploads the Cobertura XML coverage report for 14 days so reviewers can inspect the measured coverage rather than relying only on ephemeral job logs.
 - GitHub branch protection and native secret-scanning/push-protection settings require repository administration permissions; the connected GitHub integration could not inspect or modify those settings. Verify them manually in repository Settings before treating enforcement as complete.
+
+
+## CodeQL configuration correction on 2026-12-28
+
+- The first advanced CodeQL workflow uploaded valid SARIF, but GitHub rejected processing because the repository's CodeQL default setup is enabled. GitHub does not allow advanced-configuration SARIF uploads while default setup is active.
+- Removed the duplicate `.github/workflows/codeql.yml` workflow rather than disabling the repository's existing default setup. CodeQL coverage should be managed in GitHub's Security → Code scanning settings; avoid enabling both default and advanced configurations simultaneously.
+- The failed run was a configuration conflict, not a confirmed source-code vulnerability. Python and GitHub Actions extraction completed, but results could not be processed by GitHub.
