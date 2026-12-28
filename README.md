@@ -247,7 +247,7 @@ This tool is for **authorized testing only**. Before running it:
 | `Provide either --domain or --ip` | You passed neither flag. |
 | `--ip must be a valid IPv4 or IPv6 address` | Bad IP literal. `ipaddress` module rejected it. |
 | `Filesystem error: ...` (exit 2) | Output path unwritable or domain name too long for a filename. Pick a different `--output` or shorter target. |
-| `Wayback Machine query failed: timed out` | `web.archive.org` unreachable. Re-run, or skip with `--skip-wayback` (no such flag — just omit `--wayback`). |
+| `Wayback Machine query failed: timed out` | `web.archive.org` unreachable. Re-run later, or omit `--wayback` to avoid querying the archive. |
 | `GitHub code search requires authentication` | Pass `--github-token YOUR_PAT` (no special scopes needed for public code search). |
 | `Skipping PDF export: reportlab not installed` | PDF dependencies are intentionally excluded pending a fixed, audited Pillow release; omit `--pdf` for now. |
 | `python-whois not installed` | Activate `.venv` and run `python -m pip install python-whois`. |
