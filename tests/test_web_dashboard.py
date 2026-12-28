@@ -116,6 +116,21 @@ class LocalDashboardTests(unittest.TestCase):
                 response = client.recv(4096)
             self.assertIn(b"400", response.split(b"\r\n", 1)[0])
 
+    def test_rejects_incomplete_request_body(self):
+        request = (
+            f"POST /api/scan HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.server.server_port}\r\n"
+            f"Origin: {self.origin}\r\n"
+            f"X-RedOSINT-Token: {self.token}\r\n"
+            "Content-Type: application/json\r\n"
+            "Content-Length: 100\r\n\r\n{}"
+        ).encode()
+        with socket.create_connection(("127.0.0.1", self.server.server_port)) as client:
+            client.sendall(request)
+            client.shutdown(socket.SHUT_WR)
+            response = client.recv(4096)
+        self.assertIn(b"400", response.split(b"\r\n", 1)[0])
+
     def test_authorized_request_runs_existing_cli_and_returns_report(self):
         def fake_run(command, **kwargs):
             output_index = command.index("--output") + 1
