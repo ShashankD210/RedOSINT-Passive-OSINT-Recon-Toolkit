@@ -7,10 +7,10 @@ This checklist complements the repository's CI workflows. Workflow files can tes
 Reviewed on 2026-12-28:
 
 - The repository has an active branch ruleset named `DGTS`.
-- Its target is all branches (`~ALL`).
-- It currently enforces branch deletion prevention and non-fast-forward prevention.
-- The observed ruleset does **not** require pull requests or required status checks.
-- The connected GitHub integration cannot read the default-branch branch-protection endpoint (HTTP 403 due to its permission scope), so direct branch-protection state could not be verified.
+- Its include pattern is `~ALL` (all branches), with no exclusions.
+- It enforces only branch deletion prevention and non-fast-forward prevention.
+- It has no PR requirement, required status checks, or bypass actors (`current_user_can_bypass: never`).
+- The latest GitHub branch endpoint reports `main` as protected but classic branch protection is disabled (`enabled: false`); required status-check enforcement is off and no contexts are configured there. The separate `DGTS` ruleset is active, but does not provide PR or required-check enforcement.
 - CodeQL's default setup state could not be verified through the available integration. Do not add an advanced CodeQL workflow while default setup may be enabled; GitHub does not support running both configurations simultaneously.
 - Gitleaks runs in Actions, but native secret scanning and push protection are separate repository security settings.
 
@@ -86,8 +86,21 @@ The connected GitHub integration used for this review can read repository rulese
 
 ## Post-merge CI snapshot
 
-Reviewed on 2026-12-28 for main commit `8a725f02f3478a215f1082b09a2345f7b3c0efe5`:
+Reviewed on 2026-12-28 for main commit `c275fa270c408feff42c7c254a45d85695caae5d`:
 
 - `Gitleaks`, `audit`, and SPDX SBOM generation completed successfully on the main push.
-- The test workflow's coverage threshold, Ruff/Bandit, and all completed Linux/Windows Python 3.10–3.13 jobs succeeded.
-- The representative Python 3.12 macOS job was still queued at the latest check. Treat the main push as pending until that job completes; the successful PR #26 run already includes a completed macOS job and successful `CI gate (required)`.
+- Coverage threshold, Ruff/Bandit, and the complete Linux/Windows Python 3.10–3.13 matrix succeeded.
+- CodeQL analysis completed successfully for both GitHub Actions and Python.
+- The representative Python 3.12 macOS job remained queued at the latest check. Treat the main-push test workflow and aggregate CI gate as pending until that job completes.
+
+
+## Governance and CI re-verification after PR #27
+
+Reviewed on 2026-12-28 against `main` commit `c275fa270c408feff42c7c254a45d85695caae5d`:
+
+- PR #27 is merged; the merge commit signature is verified by GitHub.
+- The active `DGTS` ruleset (`30625128`) targets all branches (`~ALL`), has no exclusions, and enforces only deletion prevention and non-fast-forward prevention. Bypass actors are empty and current-user bypass is `never`.
+- The classic branch-protection endpoint reports `enabled: false`; required status checks enforcement is off and its context list is empty. There is currently no classic branch-protection required-check gate.
+- On the main push, Gitleaks, dependency audit, SBOM, Ruff/Bandit, coverage, all Linux/Windows Python 3.10–3.13 jobs, and CodeQL analysis for Python and GitHub Actions completed successfully. Python 3.12 macOS remained queued at the latest observation, so the test workflow and aggregate CI gate are not yet confirmed green.
+- Native GitHub secret scanning and push protection remain unverified; Gitleaks Actions success does not prove those settings are enabled.
+- The integration exposes read operations for rulesets and branch protection but no ruleset-write or native security-settings mutation action. Server-side configuration remains an administrator task.

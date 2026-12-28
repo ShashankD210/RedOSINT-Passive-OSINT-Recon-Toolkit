@@ -100,3 +100,13 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 - The subsequent main push run `52216742571` has successful coverage, Ruff/Bandit, and completed Linux/Windows Python matrix jobs; its representative macOS Python 3.12 job remained queued at the latest check. Main-push Gitleaks, dependency audit, and SBOM workflows succeeded.
 - The active `DGTS` ruleset remains present. Its configuration still needs administrator review to scope it to `refs/heads/main` and enable PR/status-check requirements. Native secret scanning/push protection and CodeQL default setup remain unverified and were not changed by this integration.
 - The governance runbook now distinguishes the fully successful PR #26 evidence from the still-pending macOS job on the main push.
+
+
+## Latest governance and post-merge verification (2026-12-28)
+
+- PR #27 merged into `main` as `c275fa270c408feff42c7c254a45d85695caae5d`; GitHub reports the merge commit signature as verified.
+- Direct ruleset inspection confirms `DGTS` is active, targets all branches (`~ALL`), and enforces only deletion and non-fast-forward prevention. No bypass actors are configured.
+- The `main` branch API reports classic branch protection disabled, with required status-check enforcement off and no required contexts. PR reviews and required CI checks therefore remain unenforced by the observed GitHub controls.
+- The latest main-push run completed Gitleaks, dependency audit, SBOM, Ruff/Bandit, coverage, all Linux/Windows matrix jobs, and CodeQL analysis for Python and GitHub Actions successfully. The Python 3.12 macOS runner remained queued at the latest observation; do not mark the aggregate test gate green until it completes.
+- Native secret scanning and push protection are not verified by the Gitleaks workflow and still require administrator inspection.
+- No server-side ruleset/security settings were changed because the connected integration has no corresponding write operation.
