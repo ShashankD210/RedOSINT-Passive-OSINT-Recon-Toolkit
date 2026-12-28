@@ -39,9 +39,29 @@ jobs:
             echo "Tag ${tag} does not match VERSION (v${version})." >&2
             exit 1
           fi
-      - name: Create GitHub release
+      - name: Generate release SBOM
+        uses: anchore/sbom-action@f8bdd1d8ac5e901a77a92f111440fdb1b593736b # v0.20.6
+        with:
+          path: .
+          format: spdx-json
+          output-file: dist/redosint-sbom.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+
+      - name: Build reproducible source archive and checksums
+        env:
+          RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        shell: bash
+        run: |
+          mkdir -p dist
+          git archive --format=tar --prefix="RedOSINT-${RELEASE_TAG}/" "${RELEASE_TAG}" | gzip -n > "dist/RedOSINT-${RELEASE_TAG}.tar.gz"
+          sha256sum "dist/RedOSINT-${RELEASE_TAG}.tar.gz" "dist/redosint-sbom.spdx.json" > dist/SHA256SUMS
+
+      - name: Create GitHub release with verified assets
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
-          gh release create "${RELEASE_TAG}" --generate-notes
+          gh release create "${RELEASE_TAG}" \
+            "dist/RedOSINT-${RELEASE_TAG}.tar.gz" \
+            dist/redosint-sbom.spdx.json dist/SHA256SUMS --generate-notes
