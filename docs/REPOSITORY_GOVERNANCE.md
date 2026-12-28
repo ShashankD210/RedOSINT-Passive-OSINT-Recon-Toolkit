@@ -31,7 +31,9 @@ Recommended configuration:
 4. Require status checks to pass before merging. Use the exact check contexts from a successful pull request:
    - `Gitleaks` — verified successful on PR #25.
    - `audit` — verified successful on PR #25.
-   - `CI gate (required)` — stable aggregate check intended to cover the test matrix, Ruff/Bandit, coverage, and PR dependency review. **Do not make it required until GitHub shows a successful completed PR check for this context.** The latest observed PR test run had macOS Python 3.12 queued, so the aggregate gate was not yet confirmed complete.
+   - `CI gate (required)` — stable aggregate check covering the test matrix, Ruff/Bandit, coverage, and PR dependency review. **Verified successful on PR #26** (workflow run `52216517148`, including the macOS Python 3.12 job and the aggregate gate).
+
+The three recommended required contexts (`Gitleaks`, `audit`, and `CI gate (required)`) have now each completed successfully on PR #26. They can be selected as required checks in the `DGTS` ruleset after confirming the exact displayed context names in GitHub Settings.
 5. Treat the following as useful evidence/artifacts but not mandatory merge gates unless maintainers explicitly choose to require them:
    - `Generate SPDX SBOM` — SBOM artifact generation.
    - `Check for a fixed Pillow release` — advisory watch, not a code validation gate.
@@ -80,3 +82,12 @@ After an administrator applies the settings:
 ## Access limitation
 
 The connected GitHub integration used for this review can read repository rulesets but does not expose a ruleset-write or native security-settings mutation operation. The existing ruleset was not modified by this change. An owner or administrator must apply the server-side settings in GitHub's UI.
+
+
+## Post-merge CI snapshot
+
+Reviewed on 2026-12-28 for main commit `8a725f02f3478a215f1082b09a2345f7b3c0efe5`:
+
+- `Gitleaks`, `audit`, and SPDX SBOM generation completed successfully on the main push.
+- The test workflow's coverage threshold, Ruff/Bandit, and all completed Linux/Windows Python 3.10–3.13 jobs succeeded.
+- The representative Python 3.12 macOS job was still queued at the latest check. Treat the main push as pending until that job completes; the successful PR #26 run already includes a completed macOS job and successful `CI gate (required)`.
