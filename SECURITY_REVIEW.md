@@ -85,5 +85,12 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 - Inspected the active repository ruleset `DGTS`: it targets all branches and currently enforces only deletion prevention and non-fast-forward prevention.
 - The connected GitHub integration could not read the default-branch branch-protection endpoint (HTTP 403 due to its permission scope), so direct branch-protection state could not be verified. The readable ruleset does not require pull requests or required CI checks.
 - Added `docs/REPOSITORY_GOVERNANCE.md` with a scoped `main` ruleset recommendation, suggested stable CI gates, native secret-scanning/push-protection steps, and post-change verification procedure.
-- The connected GitHub integration provides ruleset reads but no ruleset-write operation. No server-side ruleset or secret-scanning setting was changed; a repository administrator must apply the checklist in GitHub Settings.
+- The connected GitHub integration provides ruleset reads but no ruleset-write operation. No server-side ruleset or secret-scanning setting was changed; a repository administrator must apply the server-side settings in GitHub Settings.
 - Existing default CodeQL setup remains the intended configuration. Do not add a parallel advanced CodeQL workflow while default setup is enabled.
+
+
+## CI queue optimization review on 2026-12-28
+
+- The latest main-branch test run showed Linux and Windows matrix jobs progressing or passing while all four macOS/Python combinations remained queued.
+- Reduced macOS coverage to a representative Python 3.12 job while retaining the full Python 3.10–3.13 matrix on Linux and Windows. This preserves a macOS compatibility signal while reducing queued runner demand from four jobs to one per run.
+- The full CI suite, including the reduced macOS matrix, must pass on the pull request before merge. This is a runner-capacity optimization, not a relaxation of Linux/Windows version coverage.
