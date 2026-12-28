@@ -66,6 +66,18 @@ __version__ = VERSION_FILE.read_text(encoding="utf-8").strip() if VERSION_FILE.e
 LOGGER = logging.getLogger("redosint")
 
 
+def provider_failure(provider: str, exc: Exception) -> Dict[str, object]:
+    """Safe provider diagnostic without URLs, response bodies, or credential strings."""
+    retryable = isinstance(exc, (requests.Timeout, requests.ConnectionError, TimeoutError, socket.timeout))
+    return {"provider": provider, "error": f"{provider} lookup failed",
+            "error_type": type(exc).__name__, "retryable": retryable}
+
+
+def record_provider_failure(failures, provider: str, exc: Exception) -> None:
+    if failures is not None:
+        failures.append(provider_failure(provider, exc))
+
+
 class JsonLogFormatter(logging.Formatter):
     """Emit compact JSON log records with selected structured context."""
 
@@ -208,6 +220,7 @@ class ReconResult:
     github_code_hits: List[Dict] = field(default_factory=list)
     security_posture: List[Dict[str, str]] = field(default_factory=list)
     advisor_recommendations: List[Dict[str, str]] = field(default_factory=list)
+    provider_failures: List[Dict[str, object]] = field(default_factory=list)
     notes: List[str] = field(default_factory=list)
 
 
@@ -277,7 +290,7 @@ def run_dns_enum(domain: str, include_security_records: bool = False) -> Dict:
 # 3. Subdomain enumeration via crt.sh (Certificate Transparency)
 # --------------------------------------------------------------------------
 
-def run_crtsh_subdomains(domain: str) -> List[str]:
+def run_crtsh_subdomains(domain: str, failures=None) -> List[str]:
     domain = normalize_domain(domain)
     print(f"[*] Querying crt.sh certificate transparency logs for {domain} ...")
     subdomains = set()
@@ -296,8 +309,9 @@ def run_crtsh_subdomains(domain: str) -> List[str]:
                     continue
                 if candidate == domain or candidate.endswith(f".{domain}"):
                     subdomains.add(candidate)
-    except Exception as e:
-        print(f"[!] crt.sh query failed: {e}")
+    except Exception as exc:
+        LOGGER.warning("crt.sh lookup failed", extra={"error_type": type(exc).__name__})
+        record_provider_failure(failures, "crt.sh", exc)
     return sorted(subdomains)
 
 
@@ -418,7 +432,7 @@ def generate_dorks(domain: str, company: Optional[str]) -> Dict[str, List[str]]:
 # 7. Wayback Machine URL history (archive.org CDX API — passive, public archive)
 # --------------------------------------------------------------------------
 
-def get_wayback_urls(domain: str, limit: int = 500) -> List[str]:
+def get_wayback_urls(domain: str, limit: int = 500, failures=None) -> List[str]:
     print(f"[*] Querying Wayback Machine CDX index for {domain} ...")
     urls = set()
     api = "https://web.archive.org/cdx/search/cdx"
@@ -436,8 +450,9 @@ def get_wayback_urls(domain: str, limit: int = 500) -> List[str]:
         for row in rows[1:]:  # first row is the header ["original"]
             if row:
                 urls.add(row[0])
-    except Exception as e:
-        print(f"[!] Wayback Machine query failed: {e}")
+    except Exception as exc:
+        LOGGER.warning("Wayback lookup failed", extra={"error_type": type(exc).__name__})
+        record_provider_failure(failures, "Wayback Machine", exc)
     return sorted(urls)
 
 
@@ -603,11 +618,15 @@ def fingerprint_host(host: str, timeout: int = 8) -> Dict:
     return {"error": "host did not respond over HTTPS or HTTP"}
 
 
-def fingerprint_hosts(hosts: List[str], max_hosts: int = 15) -> Dict[str, Dict]:
+def fingerprint_hosts(hosts: List[str], max_hosts: int = 15, failures=None) -> Dict[str, Dict]:
     print(f"[*] Fingerprinting up to {max_hosts} live host(s) via a single GET each ...")
     fingerprints = {}
     for host in hosts[:max_hosts]:
         fingerprints[host] = fingerprint_host(host)
+        if fingerprints[host].get('error') and failures is not None:
+            failures.append({'provider': 'HTTP fingerprint', 'target': host,
+                             'error': 'HTTP fingerprint failed', 'error_type': 'EndpointUnavailable',
+                             'retryable': True})
         time.sleep(0.2)
     return fingerprints
 
@@ -633,15 +652,15 @@ def query_internetdb(ip: str) -> Dict:
             "cpes": data.get("cpes", []),
             "vulns": sorted(data.get("vulns", [])),
         }
-    except Exception as e:
-        return {"error": str(e)}
+    except Exception as exc:
+        return provider_failure("Shodan InternetDB", exc)
 
 
 # --------------------------------------------------------------------------
 # 11. GitHub code search — public code mentioning the domain/company (leak awareness)
 # --------------------------------------------------------------------------
 
-def search_github_code(domain: str, company: Optional[str], github_token: Optional[str] = None) -> List[Dict]:
+def search_github_code(domain: str, company: Optional[str], github_token: Optional[str] = None, failures=None) -> List[Dict]:
     """Searches GitHub's public code search API for the domain, surfacing
     hits that may indicate leaked config/secrets referencing it. Uses
     GitHub's own public API — no scraping, no cloning of private repos."""
@@ -660,7 +679,10 @@ def search_github_code(domain: str, company: Optional[str], github_token: Option
                 headers=headers, timeout=15,
             )
             if resp.status_code in (401, 403):
-                findings.append({"query": q, "error": "GitHub code search requires authentication — pass --github-token with a personal access token (no special scopes needed for public code search)"})
+                findings.append({"query": q, "error": "GitHub code search requires authentication or is rate limited"})
+                if failures is not None:
+                    failures.append({"provider": "GitHub Code Search", "error": "Authentication or rate limit rejected the request",
+                                     "error_type": "HTTPAuthOrRateLimit", "retryable": resp.status_code == 403})
                 continue
             resp.raise_for_status()
             items = resp.json().get("items", [])
@@ -671,8 +693,9 @@ def search_github_code(domain: str, company: Optional[str], github_token: Option
                     "path": item.get("path"),
                     "url": item.get("html_url"),
                 })
-        except Exception as e:
-            findings.append({"query": q, "error": str(e)})
+        except Exception as exc:
+            findings.append({"query": q, **provider_failure("GitHub Code Search", exc)})
+            record_provider_failure(failures, "GitHub Code Search", exc)
         time.sleep(1)
     return findings
 
@@ -699,8 +722,8 @@ def query_shodan(ip: str, api_key: str) -> Dict:
             "hostnames": data.get("hostnames", []),
             "vulns": sorted(data.get("vulns", [])) if data.get("vulns") else [],
         }
-    except Exception as e:
-        return {"error": f"Shodan request failed ({type(e).__name__})"}
+    except Exception as exc:
+        return provider_failure("Shodan", exc)
 
 
 def query_censys(ip: str, api_id: str, api_secret: str) -> Dict:
@@ -721,12 +744,12 @@ def query_censys(ip: str, api_id: str, api_secret: str) -> Dict:
             "autonomous_system": data.get("autonomous_system", {}).get("name"),
             "services": [{"port": s.get("port"), "service_name": s.get("service_name")} for s in services],
         }
-    except Exception as e:
-        return {"error": str(e)}
+    except Exception as exc:
+        return provider_failure("Censys", exc)
 
 
 def run_exposure_lookups(ips: List[str], use_internetdb: bool, shodan_key: Optional[str],
-                          censys_id: Optional[str], censys_secret: Optional[str]) -> Dict[str, Dict]:
+                          censys_id: Optional[str], censys_secret: Optional[str], failures=None) -> Dict[str, Dict]:
     exposure = {}
     unique_ips = sorted(set(ip for ip in ips if ip))
     if not unique_ips:
@@ -736,12 +759,18 @@ def run_exposure_lookups(ips: List[str], use_internetdb: bool, shodan_key: Optio
         entry = {}
         if use_internetdb:
             entry["internetdb"] = query_internetdb(ip)
+            if entry["internetdb"].get("error") and failures is not None:
+                failures.append({"target": ip, **entry["internetdb"]})
             time.sleep(0.3)
         if shodan_key:
             entry["shodan"] = query_shodan(ip, shodan_key)
-            time.sleep(1)  # be polite to free-tier rate limits
+            if entry["shodan"].get("error") and failures is not None:
+                failures.append({"target": ip, **entry["shodan"]})
+            time.sleep(1)
         if censys_id and censys_secret:
             entry["censys"] = query_censys(ip, censys_id, censys_secret)
+            if entry["censys"].get("error") and failures is not None:
+                failures.append({"target": ip, **entry["censys"]})
             time.sleep(1)
         if entry:
             exposure[ip] = entry
@@ -864,6 +893,14 @@ def build_markdown(result: ReconResult) -> str:
         lines.append(f"### {category.replace('_', ' ').title()}")
         for q in queries:
             lines.append(f"- `{q}`")
+        lines.append("")
+
+    if result.provider_failures:
+        lines.append("## Third-party Provider Failures")
+        for failure in result.provider_failures:
+            retry = "retryable" if failure.get("retryable") else "review configuration"
+            lines.append(f"- {failure.get('provider', 'Provider')}: {failure.get('error', 'lookup failed')} "
+                         f"({failure.get('error_type', 'UnknownError')}; {retry})")
         lines.append("")
 
     if result.notes:
@@ -1193,6 +1230,14 @@ def build_html_report(result: ReconResult) -> str:
         f"<pre>{escape(json.dumps(result.exposure_lookups, indent=2, default=str))}</pre>",
     )
     add_section(
+        "Third-party provider failures",
+        "<ul>" + "".join("<li>" + escape(
+            f"{item.get('provider', 'Provider')}: {item.get('error', 'lookup failed')} "
+            f"({item.get('error_type', 'UnknownError')})") + "</li>"
+            for item in result.provider_failures) + "</ul>"
+        if result.provider_failures else "<p>No provider failures recorded.</p>",
+    )
+    add_section(
         "Notes",
         "<ul>" + "".join(f"<li>{escape(note)}</li>" for note in result.notes) + "</ul>"
         if result.notes else "<p>No notes recorded.</p>",
@@ -1277,8 +1322,30 @@ def write_pdf_report(result: ReconResult, output_dir: Path):
     print(f"[+] PDF report written: {pdf_path}")
 
 
-def write_reports(result: ReconResult, output_dir: Path, make_pdf: bool = False):
+def cleanup_old_reports(output_dir: Path, retention_days: int = 30, now=None) -> List[Path]:
+    """Remove only known RedOSINT report/export artifacts beyond the retention window."""
+    if retention_days <= 0 or not output_dir.exists():
+        return []
+    cutoff = (now if now is not None else time.time()) - retention_days * 86400
+    exports = {"hosts.txt", "subdomains.txt", "live_subdomains.txt", "emails.txt", "resolving_typosquats.txt"}
+    removed = []
+    for path in output_dir.iterdir():
+        if not path.is_file():
+            continue
+        owned = path.name.endswith(("_recon.json", "_recon.md", "_recon.html", "_recon.pdf")) or path.name in exports
+        if owned:
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink()
+                    removed.append(path)
+            except OSError as exc:
+                LOGGER.warning("Could not expire an old report", extra={"target": path.name, "error_type": type(exc).__name__})
+    return removed
+
+
+def write_reports(result: ReconResult, output_dir: Path, make_pdf: bool = False, retention_days: int = 30):
     output_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+    cleanup_old_reports(output_dir, retention_days)
     stem = report_stem(result.target_domain)
     result.security_posture = build_security_posture(result)
     result.advisor_recommendations = build_advisor_recommendations(result)
@@ -1339,6 +1406,7 @@ def run_ip_recon(args) -> ReconResult:
             [ip], use_internetdb=args.internetdb,
             shodan_key=args.shodan_key,
             censys_id=args.censys_id, censys_secret=args.censys_secret,
+            failures=result.provider_failures,
         )
 
     if args.fingerprint:
@@ -1396,7 +1464,11 @@ def main():
     parser.add_argument("--pdf", action="store_true", help="Also export the report as a PDF")
     parser.add_argument("--all", action="store_true", help="Enable every optional module (including security posture checks)")
 
+    parser.add_argument("--retention-days", type=int, default=30,
+                        help="Delete generated report artifacts older than N days (0 disables cleanup)")
     args = parser.parse_args()
+    if args.retention_days < 0:
+        parser.error("--retention-days cannot be negative")
     if not args.domain and not args.ip:
         parser.error("Provide either --domain or --ip")
     if args.domain:
@@ -1420,7 +1492,7 @@ def main():
 
     if args.ip:
         result = run_ip_recon(args)
-        write_reports(result, Path(args.output), make_pdf=args.pdf)
+        write_reports(result, Path(args.output), make_pdf=args.pdf, retention_days=args.retention_days)
         print("\n[+] IP recon complete.")
         print(f"    Reports saved to: {Path(args.output).resolve()}")
         return
@@ -1435,16 +1507,20 @@ def main():
 
     if not args.skip_whois:
         result.whois = run_whois(args.domain)
+        if result.whois.get("error"):
+            result.provider_failures.append({"provider": "WHOIS", "error": "WHOIS lookup failed",
+                                             "error_type": "LookupError", "retryable": True})
         time.sleep(0.3)
 
     if not args.skip_dns:
-        result.dns_records = run_dns_enum(
-            args.domain, include_security_records=args.security_posture
-        )
+        result.dns_records = run_dns_enum(args.domain, include_security_records=args.security_posture)
+        for record_type in result.dns_records.get("lookup_errors", {}):
+            result.provider_failures.append({"provider": f"DNS {record_type}", "error": "DNS lookup failed",
+                                             "error_type": "ResolverError", "retryable": True})
         time.sleep(0.3)
 
     if not args.skip_subdomains:
-        result.subdomains = run_crtsh_subdomains(args.domain)
+        result.subdomains = run_crtsh_subdomains(args.domain, failures=result.provider_failures)
         time.sleep(0.3)
 
     if not args.skip_resolve:
@@ -1452,14 +1528,14 @@ def main():
         write_hosts_txt(result.resolved_hosts, Path(args.output))
 
     if args.wayback:
-        result.wayback_urls = get_wayback_urls(args.domain)
+        result.wayback_urls = get_wayback_urls(args.domain, failures=result.provider_failures)
 
     if args.typosquat:
         result.typosquat_domains = generate_typosquats(args.domain)
 
     if args.fingerprint:
         live_hosts = [h for h, ips in result.resolved_hosts.items() if ips] or [args.domain]
-        result.tech_fingerprint = fingerprint_hosts(live_hosts)
+        result.tech_fingerprint = fingerprint_hosts(live_hosts, failures=result.provider_failures)
 
     if args.internetdb or args.shodan_key or (args.censys_id and args.censys_secret):
         all_ips = [ip for ips in result.resolved_hosts.values() for ip in ips]
@@ -1470,7 +1546,7 @@ def main():
         )
 
     if args.github_search:
-        result.github_code_hits = search_github_code(args.domain, args.company, args.github_token)
+        result.github_code_hits = search_github_code(args.domain, args.company, args.github_token, failures=result.provider_failures)
 
     email_data = generate_email_patterns(args.domain, args.names)
     result.email_patterns = email_data["patterns"]
