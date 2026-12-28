@@ -1,10 +1,10 @@
 import json
+import socket
 import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest.mock import patch
 
@@ -47,7 +47,7 @@ class LocalDashboardTests(unittest.TestCase):
         self.temp_dir = tempfile.TemporaryDirectory()
         self.output_dir = Path(self.temp_dir.name) / "reports"
         self.token = "test-local-token"
-        self.server = ThreadingHTTPServer(
+        self.server = web_dashboard.BoundedThreadingHTTPServer(
             ("127.0.0.1", 0),
             web_dashboard.make_handler(self.token, self.output_dir),
         )
@@ -79,6 +79,17 @@ class LocalDashboardTests(unittest.TestCase):
             self.assertEqual(response.headers["X-Content-Type-Options"], "nosniff")
             self.assertIn("frame-ancestors 'none'", response.headers["Content-Security-Policy"])
 
+    def test_rejects_untrusted_host_header(self):
+        headers = {
+            "Content-Type": "application/json",
+            "Origin": self.origin,
+            "X-RedOSINT-Token": self.token,
+            "Host": "attacker.test",
+        }
+        with self.assertRaises(urllib.error.HTTPError) as error:
+            self.request("/api/scan", {"target": "example.com"}, headers)
+        self.assertEqual(error.exception.code, 403)
+
     def test_rejects_scan_without_same_origin_authorization(self):
         with self.assertRaises(urllib.error.HTTPError) as error:
             self.request(
@@ -87,6 +98,38 @@ class LocalDashboardTests(unittest.TestCase):
                 {"Content-Type": "application/json", "Origin": "https://attacker.test"},
             )
         self.assertEqual(error.exception.code, 403)
+
+    def test_rejects_duplicate_and_malformed_content_length(self):
+        body = b'{"target":"example.com"}'
+        header_sets = (
+            f"Host: 127.0.0.1:{self.server.server_port}\r\n"
+            f"Origin: {self.origin}\r\nX-RedOSINT-Token: {self.token}\r\n"
+            "Content-Type: application/json\r\nContent-Length: 1\r\nContent-Length: 1\r\n",
+            f"Host: 127.0.0.1:{self.server.server_port}\r\n"
+            f"Origin: {self.origin}\r\nX-RedOSINT-Token: {self.token}\r\n"
+            "Content-Type: application/json\r\nContent-Length: nope\r\n",
+        )
+        for headers in header_sets:
+            request = ("POST /api/scan HTTP/1.1\r\n" + headers + "\r\n" + body.decode()).encode()
+            with socket.create_connection(("127.0.0.1", self.server.server_port)) as client:
+                client.sendall(request)
+                response = client.recv(4096)
+            self.assertIn(b"400", response.split(b"\r\n", 1)[0])
+
+    def test_rejects_incomplete_request_body(self):
+        request = (
+            f"POST /api/scan HTTP/1.1\r\n"
+            f"Host: 127.0.0.1:{self.server.server_port}\r\n"
+            f"Origin: {self.origin}\r\n"
+            f"X-RedOSINT-Token: {self.token}\r\n"
+            "Content-Type: application/json\r\n"
+            "Content-Length: 100\r\n\r\n{}"
+        ).encode()
+        with socket.create_connection(("127.0.0.1", self.server.server_port)) as client:
+            client.sendall(request)
+            client.shutdown(socket.SHUT_WR)
+            response = client.recv(4096)
+        self.assertIn(b"400", response.split(b"\r\n", 1)[0])
 
     def test_authorized_request_runs_existing_cli_and_returns_report(self):
         def fake_run(command, **kwargs):
