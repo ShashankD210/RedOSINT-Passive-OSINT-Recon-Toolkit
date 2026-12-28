@@ -10,7 +10,7 @@ Reviewed on 2026-12-28:
 - Its target is all branches (`~ALL`).
 - It currently enforces branch deletion prevention and non-fast-forward prevention.
 - The observed ruleset does **not** require pull requests or required status checks.
-- The default-branch branch-protection endpoint reports protection disabled.
+- The connected GitHub integration cannot read the default-branch branch-protection endpoint (HTTP 403 due to its permission scope), so direct branch-protection state could not be verified.
 - CodeQL is managed through GitHub's default code-scanning setup. Do not add an advanced CodeQL workflow unless default setup is deliberately disabled first.
 - Gitleaks runs in Actions, but native secret scanning and push protection are separate repository security settings.
 
