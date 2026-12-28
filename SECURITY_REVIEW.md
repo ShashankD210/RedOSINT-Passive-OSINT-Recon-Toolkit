@@ -78,3 +78,12 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 - Extended the existing opt-in live provider contract workflow with a weekly Monday schedule (07:17 UTC), retaining the explicit boolean confirmation for manual dispatch.
 - The scheduled job uses only fixed public fixtures and read-only provider requests, has a 10-minute timeout, and requests only repository contents read permission.
 - These checks remain outside pull-request CI to avoid flaky PR gates caused by third-party rate limits and outages. Treat scheduled failures as provider availability/schema signals and inspect provider status before attributing them to application regressions.
+
+
+## Repository governance review on 2026-12-28
+
+- Inspected the active repository ruleset `DGTS`: it targets all branches and currently enforces only deletion prevention and non-fast-forward prevention.
+- The default-branch branch-protection endpoint reports protection disabled; the current ruleset therefore does not yet enforce pull-request review or required CI checks.
+- Added `docs/REPOSITORY_GOVERNANCE.md` with a scoped `main` ruleset recommendation, suggested stable CI gates, native secret-scanning/push-protection steps, and post-change verification procedure.
+- The connected GitHub integration provides ruleset reads but no ruleset-write operation. No server-side ruleset or secret-scanning setting was changed; a repository administrator must apply the checklist in GitHub Settings.
+- Existing default CodeQL setup remains the intended configuration. Do not add a parallel advanced CodeQL workflow while default setup is enabled.
