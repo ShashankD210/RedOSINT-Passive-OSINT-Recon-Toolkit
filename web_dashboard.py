@@ -63,6 +63,10 @@ def make_handler(token: str, output_dir: Path):
         sys_version = ""
         scan_lock = threading.Lock()
 
+        def setup(self):
+            super().setup()
+            self.connection.settimeout(10)
+
         def log_message(self, format_string, *args):
             LOGGER.info("HTTP request", extra={"client_ip": self.client_address[0], "request": format_string % args})
 
@@ -91,10 +95,13 @@ def make_handler(token: str, output_dir: Path):
 
         def _is_local_request(self) -> bool:
             expected_host = f"127.0.0.1:{self.server.server_port}"
-            return (
-                self.client_address[0] in ("127.0.0.1", "::1")
-                and self.headers.get("Host", "").lower() == expected_host
-            )
+            try:
+                client_ip = ipaddress.ip_address(self.client_address[0])
+                if client_ip.ipv4_mapped is not None:
+                    client_ip = client_ip.ipv4_mapped
+            except ValueError:
+                return False
+            return client_ip.is_loopback and self.headers.get("Host", "").strip().lower() == expected_host
 
         def do_GET(self):
             if not self._is_local_request():
@@ -125,15 +132,30 @@ def make_handler(token: str, output_dir: Path):
             if self.headers.get_content_type() != "application/json":
                 self._json(415, {"error": "Content-Type must be application/json."})
                 return
-            try:
-                length = int(self.headers.get("Content-Length", ""))
-            except ValueError:
-                length = 0
-            if length < 1 or length > MAX_REQUEST_BYTES:
-                self._json(413, {"error": "Invalid request size."})
+            content_lengths = self.headers.get_all("Content-Length", [])
+            if self.headers.get("Transfer-Encoding") is not None or len(content_lengths) != 1:
+                self._json(400, {"error": "Exactly one Content-Length header is required."})
+                return
+            raw_length = content_lengths[0].strip()
+            if not raw_length.isascii() or not raw_length.isdecimal():
+                self._json(400, {"error": "Content-Length must be a positive decimal integer."})
+                return
+            length = int(raw_length)
+            if length < 1:
+                self._json(400, {"error": "Request body cannot be empty."})
+                return
+            if length > MAX_REQUEST_BYTES:
+                self._json(413, {"error": "Request body exceeds the size limit."})
                 return
             try:
-                payload = json.loads(self.rfile.read(length))
+                body = self.rfile.read(length)
+                if len(body) != length:
+                    self._json(400, {"error": "Request body is incomplete."})
+                    return
+                payload = json.loads(body)
+            except TimeoutError:
+                self._json(408, {"error": "Request body read timed out."})
+                return
                 if not isinstance(payload, dict):
                     raise ValueError
                 target_type, target = parse_target(payload.get("target", ""))
@@ -238,6 +260,32 @@ def make_handler(token: str, output_dir: Path):
     return DashboardHandler
 
 
+class BoundedThreadingHTTPServer(ThreadingHTTPServer):
+    """Cap concurrent request handlers to avoid unbounded thread creation."""
+
+    max_workers = 16
+
+    def __init__(self, *args, **kwargs):
+        self._worker_slots = threading.BoundedSemaphore(self.max_workers)
+        super().__init__(*args, **kwargs)
+
+    def process_request(self, request, client_address):
+        if not self._worker_slots.acquire(blocking=False):
+            request.close()
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._worker_slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._worker_slots.release()
+
+
 def main():
     osint_recon.configure_logging()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -256,7 +304,7 @@ def main():
 
     output_dir = Path(args.output).expanduser().resolve()
     token = secrets.token_urlsafe(32)
-    server = ThreadingHTTPServer(
+    server = BoundedThreadingHTTPServer(
         (args.host, args.port), make_handler(token, output_dir)
     )
     server.daemon_threads = True
