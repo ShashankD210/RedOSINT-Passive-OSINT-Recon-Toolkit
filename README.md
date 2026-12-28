@@ -107,6 +107,7 @@ dashboard and stop it with Ctrl-C.
 | `--company NAME` | Company/org display name (used in dorks and the report header). |
 | `--names [NAMES ...]` | Known employee full names to build sample email guesses (max 5). |
 | `--output DIR` | Output directory (default `./osint_recon_out`). Created if missing. |
+| `--retention-days N` | Delete generated report/export artifacts older than N days (default 30; 0 disables cleanup). |
 | `--skip-whois` | Skip WHOIS. |
 | `--skip-dns` | Skip DNS enumeration. |
 | `--skip-subdomains` | Skip crt.sh subdomain enumeration. |
