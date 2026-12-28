@@ -325,3 +325,8 @@ and local request metadata in logs as engagement-sensitive data.
 
 For encrypted report backup and recovery guidance, see
 [`docs/BACKUP_AND_RECOVERY.md`](docs/BACKUP_AND_RECOVERY.md).
+
+
+### Repository governance
+
+The current GitHub ruleset prevents branch deletion and force pushes, but additional server-side merge controls are recommended. See [the repository governance hardening checklist](docs/REPOSITORY_GOVERNANCE.md) for the observed configuration and administrator steps to require pull requests, enforce successful CI checks, and enable native secret scanning and push protection. These controls must be configured in GitHub Settings; Gitleaks CI is not a substitute for native push protection.
