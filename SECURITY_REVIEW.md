@@ -30,3 +30,10 @@ Reviewed against the repository state on 2026-12-28.
 ## Verification status
 
 Regression and mocked-provider integration tests have been added. The GitHub Actions matrix and static-analysis jobs must complete before merging. This session did not execute the Python test suite locally.
+
+
+## Follow-up review on 2026-12-28
+
+- Fixed the manual release workflow so the dispatch-provided tag is passed to shell commands through an environment variable rather than interpolated into a `run:` script. The workflow now validates strict `vMAJOR.MINOR.PATCH` syntax and the exact `VERSION` match, and checkout no longer persists its token credentials.
+- Added a regression test to prevent reintroducing direct shell interpolation of the workflow-dispatch tag.
+- Corrected the README's Wayback troubleshooting text so it no longer refers to a nonexistent `--skip-wayback` option.
