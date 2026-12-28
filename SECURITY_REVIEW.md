@@ -60,37 +60,41 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 
 ## Continuous-analysis follow-up on 2026-12-28
 
-- Added scheduled and change-triggered CodeQL analysis for Python and GitHub Actions.
 - Added pull-request dependency review that fails when a proposed dependency change introduces a high-severity advisory.
-- CI now uploads the Cobertura XML coverage report for 14 days so reviewers can inspect the measured coverage rather than relying only on ephemeral job logs.
-- GitHub branch protection and native secret-scanning/push-protection settings require repository administration permissions; the connected GitHub integration could not inspect or modify those settings. Verify them manually in repository Settings before treating enforcement as complete.
+- CI uploads the Cobertura XML coverage report for 14 days so reviewers can inspect measured coverage.
+- GitHub branch protection and native secret-scanning/push-protection settings require repository administration permissions; verify them manually in repository Settings before treating enforcement as complete.
 
 
 ## CodeQL configuration correction on 2026-12-28
 
-- The first advanced CodeQL workflow uploaded valid SARIF, but GitHub rejected processing because the repository's CodeQL default setup is enabled. GitHub does not allow advanced-configuration SARIF uploads while default setup is active.
-- Removed the duplicate `.github/workflows/codeql.yml` workflow rather than disabling the repository's existing default setup. CodeQL coverage should be managed in GitHub's Security → Code scanning settings; avoid enabling both default and advanced configurations simultaneously.
-- The failed run was a configuration conflict, not a confirmed source-code vulnerability. Python and GitHub Actions extraction completed, but results could not be processed by GitHub.
+- An advanced CodeQL workflow conflicted with GitHub's default code-scanning setup, so the duplicate advanced workflow was removed.
+- Do not add an advanced CodeQL workflow while default setup is enabled. Verify the active setup and alerts under Security → Code scanning; the connected integration could not verify the current default-setup state in this review.
 
 
 ## Scheduled provider smoke-check follow-up on 2026-12-28
 
-- Extended the existing opt-in live provider contract workflow with a weekly Monday schedule (07:17 UTC), retaining the explicit boolean confirmation for manual dispatch.
-- The scheduled job uses only fixed public fixtures and read-only provider requests, has a 10-minute timeout, and requests only repository contents read permission.
-- These checks remain outside pull-request CI to avoid flaky PR gates caused by third-party rate limits and outages. Treat scheduled failures as provider availability/schema signals and inspect provider status before attributing them to application regressions.
+- Extended the opt-in live provider contract workflow with a weekly Monday schedule (07:17 UTC), retaining explicit confirmation for manual dispatch.
+- The scheduled job uses fixed public fixtures and read-only provider requests, has a 10-minute timeout, and requests only repository contents read permission.
+- These checks remain outside pull-request CI to avoid flaky PR gates caused by third-party rate limits and outages.
 
 
 ## Repository governance review on 2026-12-28
 
-- Inspected the active repository ruleset `DGTS`: it targets all branches and currently enforces only deletion prevention and non-fast-forward prevention.
-- The connected GitHub integration could not read the default-branch branch-protection endpoint (HTTP 403 due to its permission scope), so direct branch-protection state could not be verified. The readable ruleset does not require pull requests or required CI checks.
-- Added `docs/REPOSITORY_GOVERNANCE.md` with a scoped `main` ruleset recommendation, suggested stable CI gates, native secret-scanning/push-protection steps, and post-change verification procedure.
-- The connected GitHub integration provides ruleset reads but no ruleset-write operation. No server-side ruleset or secret-scanning setting was changed; a repository administrator must apply the server-side settings in GitHub Settings.
-- Existing default CodeQL setup remains the intended configuration. Do not add a parallel advanced CodeQL workflow while default setup is enabled.
+- Inspected active repository ruleset `DGTS`: it targets all branches and enforces only deletion prevention and non-fast-forward prevention.
+- The readable ruleset does not require pull requests or required CI checks. Direct branch-protection state could not be verified because the integration's branch-protection read returned HTTP 403.
+- Added `docs/REPOSITORY_GOVERNANCE.md` with the recommended main-only ruleset, approval policy, stable required checks, native secret-protection steps, CodeQL verification, and post-change test procedure.
+- The integration does not expose ruleset-write or native security-settings mutation operations. No server-side ruleset or secret-scanning setting was changed; a repository administrator must apply these settings in GitHub Settings.
 
 
 ## CI queue optimization review on 2026-12-28
 
-- The latest main-branch test run showed Linux and Windows matrix jobs progressing or passing while all four macOS/Python combinations remained queued.
-- Reduced macOS coverage to a representative Python 3.12 job while retaining the full Python 3.10–3.13 matrix on Linux and Windows. This preserves a macOS compatibility signal while reducing queued runner demand from four jobs to one per run.
-- The full CI suite, including the reduced macOS matrix, must pass on the pull request before merge. This is a runner-capacity optimization, not a relaxation of Linux/Windows version coverage.
+- Reduced macOS coverage to a representative Python 3.12 job while retaining the full Python 3.10–3.13 matrix on Linux and Windows.
+- This preserves a macOS compatibility signal while reducing queued runner demand from four jobs to one per run.
+
+
+## Governance verification update on 2026-12-28
+
+- Rechecked PR #25: `Gitleaks` and `audit` completed successfully. The test workflow's Ubuntu/Windows matrix, Ruff/Bandit, coverage, and PR dependency-review jobs succeeded; macOS Python 3.12 remained queued in the observed run.
+- The aggregate `CI gate (required)` must not be configured as a required check until a completed successful PR run is visible for that exact context.
+- Clarified in the governance runbook that one approval is conditional on a second eligible maintainer being available; a sole maintainer cannot approve their own PR.
+- Current main commit at review: `d8eb8560e182a2159dbea6d14b27672ba66fc5d8`. No open PRs or branch divergence were observed before this documentation branch was created.
