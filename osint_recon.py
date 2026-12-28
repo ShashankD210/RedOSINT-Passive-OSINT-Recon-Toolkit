@@ -109,7 +109,7 @@ def configure_logging():
     if not root_logger.handlers:
         root_logger.addHandler(logging.StreamHandler())
     for handler in root_logger.handlers:
-        if handler.formatter is None:
+        if not isinstance(handler.formatter, JsonLogFormatter):
             handler.setFormatter(JsonLogFormatter())
     root_logger.setLevel(logging.INFO)
 
