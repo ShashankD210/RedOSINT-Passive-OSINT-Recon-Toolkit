@@ -259,8 +259,12 @@ This tool is for **authorized testing only**. Before running it:
 ## 9. Maintenance, dependency security, and releases
 
 Core runtime and transitive dependencies are pinned in `requirements.lock`, included by `requirements.txt`.
-The repository's CI runs unit and mocked-provider integration tests on Linux
-and Windows across supported Python versions. A separate quality job runs
+The repository's CI runs unit and mocked-provider integration tests on Linux,
+Windows, and macOS across supported Python versions. Live provider contract
+checks are opt-in: use Actions → Live provider contract tests → Run workflow
+and explicitly enable `run_live_contracts` to query fixed public fixtures at
+crt.sh, the Wayback Machine, and Shodan InternetDB. These checks are excluded
+from normal CI because external providers can rate-limit or become unavailable. A separate quality job runs
 Ruff and Bandit; GitHub Actions are pinned to reviewed full commit SHAs. A
 scheduled workflow runs `pip-audit` against the supported core runtime
 dependencies. PDF export remains outside the supported install because the
