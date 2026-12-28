@@ -291,7 +291,7 @@ Every push and pull request to `main` also runs Gitleaks against repository
 history. A weekly scheduled scan checks the current history again. The SBOM
 workflow runs on pushes, pull requests, and manual dispatch, and retains its
 workflow artifact for 30 days. CI also runs branch coverage and enforces a
-55% minimum baseline for `osint_recon.py` and `web_dashboard.py`; raise this
+50% minimum baseline for `osint_recon.py` and `web_dashboard.py`; raise this
 threshold as additional behavior is covered.
 
 Generated scan output is local data and must not be committed. The repository
