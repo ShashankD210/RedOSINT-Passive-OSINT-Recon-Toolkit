@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 from email.message import Message
 import unittest
@@ -172,12 +173,26 @@ class NetworkSafetyTests(unittest.TestCase):
 
     def test_shodan_errors_do_not_expose_api_key(self):
         api_key = "private-test-key"
-        with patch.object(
-            osint_recon.requests, "get",
-            side_effect=RuntimeError(f"request failed for ?key={api_key}"),
-        ):
+        with patch.object(osint_recon.requests, "get",
+                          side_effect=RuntimeError(f"request failed for ?key={api_key}")):
             result = osint_recon.query_shodan("8.8.8.8", api_key)
-        self.assertNotIn(api_key, result["error"])
+        self.assertNotIn(api_key, json.dumps(result))
+        self.assertEqual(result["provider"], "Shodan")
+
+    def test_censys_errors_do_not_expose_credentials(self):
+        secret = "private-censys-secret"
+        with patch.object(osint_recon.requests, "get",
+                          side_effect=RuntimeError(f"auth failed: {secret}")):
+            result = osint_recon.query_censys("8.8.8.8", "private-id", secret)
+        self.assertNotIn(secret, json.dumps(result))
+        self.assertEqual(result["provider"], "Censys")
+
+    def test_provider_failure_marks_transient_errors_retryable(self):
+        failure = osint_recon.provider_failure(
+            "Wayback Machine", osint_recon.requests.Timeout("private query value")
+        )
+        self.assertTrue(failure["retryable"])
+        self.assertNotIn("private query value", json.dumps(failure))
 
 
 class ReportSafetyTests(unittest.TestCase):
@@ -208,6 +223,32 @@ class ReportSafetyTests(unittest.TestCase):
         self.assertNotIn("<img src=x", report)
         self.assertNotIn("<script>alert(1)</script>", report)
         self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", report)
+
+    def test_report_retention_removes_only_expired_generated_artifacts(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_dir = Path(temp_dir)
+            expired = output_dir / "old_recon.json"
+            unrelated = output_dir / "notes.txt"
+            fresh = output_dir / "new_recon.json"
+            for path in (expired, unrelated, fresh):
+                path.write_text("fixture")
+            old_time = osint_recon.time.time() - 45 * 86400
+            os.utime(expired, (old_time, old_time))
+            os.utime(unrelated, (old_time, old_time))
+            removed = osint_recon.cleanup_old_reports(output_dir, retention_days=30)
+            self.assertEqual([path.name for path in removed], ["old_recon.json"])
+            self.assertFalse(expired.exists())
+            self.assertTrue(unrelated.exists())
+            self.assertTrue(fresh.exists())
+
+    def test_zero_report_retention_disables_cleanup(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            path = Path(temp_dir) / "old_recon.json"
+            path.write_text("fixture")
+            old_time = osint_recon.time.time() - 365 * 86400
+            os.utime(path, (old_time, old_time))
+            self.assertEqual(osint_recon.cleanup_old_reports(Path(temp_dir), 0), [])
+            self.assertTrue(path.exists())
 
     def test_reports_include_security_posture_checks(self):
         result = osint_recon.ReconResult(
