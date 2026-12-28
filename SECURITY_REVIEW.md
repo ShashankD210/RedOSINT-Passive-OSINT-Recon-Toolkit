@@ -56,3 +56,11 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 - Expanded JSON logging with lifecycle events for CLI scans and dashboard startup/shutdown. Exception messages are suppressed from structured logs to avoid leaking URLs or credentials.
 - Added documented encrypted backup, restore validation, and deletion procedures for local reconnaissance reports.
 - Initial coverage measurement was 53% overall (48% for the CLI module and 74% for the dashboard); set the initial enforced floor to 50% and raise it as tests are added. The cross-platform matrix and remaining checks must pass before merging.
+
+
+## Continuous-analysis follow-up on 2026-12-28
+
+- Added scheduled and change-triggered CodeQL analysis for Python and GitHub Actions.
+- Added pull-request dependency review that fails when a proposed dependency change introduces a high-severity advisory.
+- CI now uploads the Cobertura XML coverage report for 14 days so reviewers can inspect the measured coverage rather than relying only on ephemeral job logs.
+- GitHub branch protection and native secret-scanning/push-protection settings require repository administration permissions; the connected GitHub integration could not inspect or modify those settings. Verify them manually in repository Settings before treating enforcement as complete.
