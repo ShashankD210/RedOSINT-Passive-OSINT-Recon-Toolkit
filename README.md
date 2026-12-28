@@ -261,10 +261,12 @@ This tool is for **authorized testing only**. Before running it:
 Core runtime and transitive dependencies are pinned in `requirements.lock`, included by `requirements.txt`.
 The repository's CI runs unit and mocked-provider integration tests on Linux,
 Windows, and macOS across supported Python versions. Live provider contract
-checks are opt-in: use Actions → Live provider contract tests → Run workflow
-and explicitly enable `run_live_contracts` to query fixed public fixtures at
-crt.sh, the Wayback Machine, and Shodan InternetDB. These checks are excluded
-from normal CI because external providers can rate-limit or become unavailable. A separate quality job runs
+checks run weekly against fixed public fixtures at crt.sh, the Wayback Machine,
+and Shodan InternetDB, and can also be started manually through Actions → Live
+provider contract tests → Run workflow by enabling `run_live_contracts`.
+They are excluded from normal PR CI because external providers can rate-limit
+or become unavailable; transient scheduled failures should be triaged as provider
+availability signals rather than automatically treated as application regressions. A separate quality job runs
 Ruff and Bandit; GitHub Actions are pinned to reviewed full commit SHAs.
 CodeQL is managed through the repository's GitHub default code-scanning setup;
 a duplicate advanced-configuration workflow is intentionally not included.
