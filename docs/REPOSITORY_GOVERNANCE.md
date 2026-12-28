@@ -27,18 +27,20 @@ Recommended configuration:
    - Require at least one approval where a second maintainer is available.
    - Dismiss stale approvals when new commits are pushed.
    - Require approval of the most recent reviewable push where supported.
-3. Require status checks to pass before merging. Select the actual stable check names emitted by the latest successful CI run, including:
-   - Tests (all required OS/Python matrix jobs).
-   - Ruff and Bandit.
-   - Coverage threshold.
-   - Dependency review (pull requests).
-   - Dependency audit and secret scanning where their check names are available and stable.
-4. Require branches to be up to date before merging if the team can tolerate the additional CI reruns.
-5. Block force pushes and branch deletion.
-6. Do not grant broad bypass permissions. Keep bypass actors empty or narrowly limited to a documented emergency role.
-7. Keep the existing default-setup CodeQL scanning enabled and review alerts under **Security → Code scanning**.
+3. Require status checks to pass before merging. After the CI-gate workflow below has run successfully on a pull request, configure the exact job check contexts:
+   - `CI gate (required)` — aggregates the complete Python 3.10–3.13 Ubuntu/Windows matrix, the representative macOS Python 3.12 job, Ruff/Bandit, coverage, and PR dependency review.
+   - `Gitleaks` — secret scanning workflow job.
+   - `audit` — dependency audit workflow job.
+4. Treat the following as useful evidence/artifacts but not mandatory merge gates unless maintainers explicitly choose to require them:
+   - `Generate SPDX SBOM` — SBOM artifact generation.
+   - `Check for a fixed Pillow release` — advisory watch, not a code validation gate.
+   - Weekly live provider contract checks — third-party availability checks, intentionally separate from PR gating.
+5. Require branches to be up to date before merging if the team can tolerate the additional CI reruns.
+6. Block force pushes and branch deletion.
+7. Do not grant broad bypass permissions. Keep bypass actors empty or narrowly limited to a documented emergency role.
+8. Keep the existing default-setup CodeQL scanning enabled and review alerts under **Security → Code scanning**.
 
-If GitHub reports a status context with a different name, use the exact check name displayed on a successful pull request. Do not guess required context strings: a nonexistent required check can block all merges.
+Use the exact check names shown on a successful pull request. The aggregate `CI gate (required)` is designed to provide one stable required check for the internal test, quality, coverage, and dependency-review jobs. Do not require a guessed context or an entire workflow name if GitHub displays a different check context.
 
 ## Native secret protection
 
@@ -66,7 +68,7 @@ After an administrator applies the settings:
 
 1. Re-open the ruleset and confirm its target is `refs/heads/main`.
 2. Confirm the PR requirement and exact required check contexts are active.
-3. Open a test PR and verify that merging is blocked until required checks pass and approval requirements are met.
+3. Open a test PR and verify that merging is blocked until `CI gate (required)`, `Gitleaks`, and `audit` pass and approval requirements are met.
 4. Confirm a direct push to `main` is rejected for ordinary contributors.
 5. Confirm native push protection blocks a test secret pattern using GitHub's documented safe test procedure; never use a real credential.
 6. Review the CodeQL alert page and ensure the default setup reports analysis for the intended languages.
