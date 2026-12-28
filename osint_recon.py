@@ -1411,7 +1411,7 @@ def run_ip_recon(args) -> ReconResult:
 
     if args.fingerprint:
         hosts = ptrs or [ip]
-        result.tech_fingerprint = fingerprint_hosts(hosts)
+        result.tech_fingerprint = fingerprint_hosts(hosts, failures=result.provider_failures)
 
     out_dir = Path(args.output)
     out_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -1543,6 +1543,7 @@ def main():
             all_ips, use_internetdb=args.internetdb,
             shodan_key=args.shodan_key,
             censys_id=args.censys_id, censys_secret=args.censys_secret,
+            failures=result.provider_failures,
         )
 
     if args.github_search:
@@ -1554,7 +1555,7 @@ def main():
 
     result.search_dorks = generate_dorks(args.domain, args.company)
 
-    write_reports(result, Path(args.output), make_pdf=args.pdf)
+    write_reports(result, Path(args.output), make_pdf=args.pdf, retention_days=args.retention_days)
 
     print("\n[+] Recon complete.")
     print(f"    Subdomains found: {len(result.subdomains)}")
