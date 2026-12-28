@@ -71,3 +71,10 @@ Regression and mocked-provider integration tests have been added. The GitHub Act
 - The first advanced CodeQL workflow uploaded valid SARIF, but GitHub rejected processing because the repository's CodeQL default setup is enabled. GitHub does not allow advanced-configuration SARIF uploads while default setup is active.
 - Removed the duplicate `.github/workflows/codeql.yml` workflow rather than disabling the repository's existing default setup. CodeQL coverage should be managed in GitHub's Security → Code scanning settings; avoid enabling both default and advanced configurations simultaneously.
 - The failed run was a configuration conflict, not a confirmed source-code vulnerability. Python and GitHub Actions extraction completed, but results could not be processed by GitHub.
+
+
+## Scheduled provider smoke-check follow-up on 2026-12-28
+
+- Extended the existing opt-in live provider contract workflow with a weekly Monday schedule (07:17 UTC), retaining the explicit boolean confirmation for manual dispatch.
+- The scheduled job uses only fixed public fixtures and read-only provider requests, has a 10-minute timeout, and requests only repository contents read permission.
+- These checks remain outside pull-request CI to avoid flaky PR gates caused by third-party rate limits and outages. Treat scheduled failures as provider availability/schema signals and inspect provider status before attributing them to application regressions.
