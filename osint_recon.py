@@ -1365,8 +1365,9 @@ def main():
         epilog=__doc__,
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
-    parser.add_argument("--domain", help="Target domain, e.g. example.com")
-    parser.add_argument("--ip", help="Target IP address, e.g. 93.184.216.34 (runs reverse DNS + InternetDB + optional fingerprint)")
+    target_group = parser.add_mutually_exclusive_group(required=True)
+    target_group.add_argument("--domain", help="Target domain, e.g. example.com")
+    target_group.add_argument("--ip", help="Target IP address, e.g. 93.184.216.34 (runs reverse DNS + InternetDB + optional fingerprint)")
     parser.add_argument("--company", help="Company/org display name, e.g. 'Example Corp'")
     parser.add_argument("--names", nargs="*", help="Optional known employee full names for email pattern samples")
     parser.add_argument("--output", default="./osint_recon_out", help="Output directory for reports")

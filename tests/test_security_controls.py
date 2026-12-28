@@ -223,5 +223,17 @@ class ReportSafetyTests(unittest.TestCase):
         self.assertIn("DMARC policy not observed", html_report)
 
 
+class CliTargetSelectionTests(unittest.TestCase):
+    def test_rejects_missing_target(self):
+        with patch("sys.argv", ["osint_recon.py"]), self.assertRaises(SystemExit) as error:
+            osint_recon.main()
+        self.assertEqual(error.exception.code, 2)
+
+    def test_rejects_domain_and_ip_together(self):
+        with patch("sys.argv", ["osint_recon.py", "--domain", "example.com", "--ip", "8.8.8.8"]), self.assertRaises(SystemExit) as error:
+            osint_recon.main()
+        self.assertEqual(error.exception.code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
