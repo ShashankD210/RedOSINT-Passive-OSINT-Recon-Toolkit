@@ -379,9 +379,12 @@ def generate_email_patterns(domain: str, sample_names: Optional[List[str]] = Non
             if len(parts) < 2:
                 continue
             first, last = parts[0], parts[-1]
-            f, l = first[0], last[0]
+            first_initial, last_initial = first[0], last[0]
             for p in COMMON_PATTERNS:
-                samples.append(p.format(first=first, last=last, f=f, l=l, domain=domain))
+                samples.append(p.format(
+                    first=first, last=last, f=first_initial,
+                    l=last_initial, domain=domain,
+                ))
 
     return {"patterns": patterns, "samples": samples}
 
@@ -1174,7 +1177,9 @@ def build_advisor_recommendations(result: ReconResult) -> List[Dict[str, str]]:
 
 def build_html_report(result: ReconResult) -> str:
     """Build a self-contained, escaped HTML report for offline review."""
-    escape = lambda value: html.escape(str(value), quote=True)
+    def escape(value):
+        return html.escape(str(value), quote=True)
+
     rows = []
 
     def add_section(title: str, content: str) -> None:
